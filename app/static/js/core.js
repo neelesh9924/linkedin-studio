@@ -3,6 +3,8 @@
 // the end (speaking to a screen reader, a busy button, moving the focus, drawing only what changed, after each poll, the
 // window's title, a banner, a toast, a remembered choice).
 
+import { count } from "../brand.js";
+
 export const $ = (id) => document.getElementById(id);
 
 export const state = {
@@ -421,4 +423,26 @@ export function keep(key, value) {
     if (value === null || value === undefined) localStorage.removeItem(key);
     else localStorage.setItem(key, String(value));
   } catch {}
+}
+
+// A page's top (the flood bar, on a page): the page's own sentence, moved up from its first panel, and its figures on
+// seals, counting up as they change. Drawn by the page; emptied as the page changes (app.js).
+export function setTop(lede = null, figures = []) {
+  const key = JSON.stringify([lede ? lede.textContent : "", figures.map((f) => f.textContent)]);
+  drawIfChanged($("topMore"), key, () => {
+    put($("topLede"), lede);
+    put($("topFigures"), figures);
+    count($("topFigures").querySelectorAll("[data-count]"));
+  });
+}
+
+// A figure on a seal (brand.css .seal): drawn counting up to it (brand.js count) and aria-hidden, its words whole for a
+// screen reader.
+export function seal(value, label, { turn = -6, id = null } = {}) {
+  const box = h("span", { class: "seal", id },
+    h("b", { "aria-hidden": "true", "data-count": Number.isInteger(value) ? String(value) : null }, String(value)),
+    h("small", { "aria-hidden": "true" }, label),
+    h("span", { class: "sr-only" }, `${label}: ${value}`));
+  box.style.setProperty("--turn", `${turn}deg`);
+  return box;
 }

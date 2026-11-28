@@ -8,6 +8,7 @@
 import { $, state, h, icon, api, post, put, number, plural, announce, whileBusy, focusFirst, drawIfChanged, showDialog,
   closeDialog, closeButton, setTitle, go, toast, onPoll, currentPost } from "./core.js";
 import { renderPost, saveNow, noticeBox, nextBlank, editorState } from "./editor.js";
+import { fly } from "../brand.js";
 import { openNew } from "./sidebar.js";
 import { statusOf, tabOf, takeFocus } from "./posts.js";
 import { wordDiff } from "./wdiff.js";
@@ -297,7 +298,8 @@ async function sendToQueue(p) {
     announce(`It did not go through: ${reply.error} Try again resends the very same request.`, { urgent: true });
   } else {
     announce(reply.said);
-    window.dispatchEvent(new Event("studio:poll"));   // its row and the sidebar follow at once
+    fly($("topActions").querySelector(".btn.primary") || $("title"), "scheduled", $("tab-scheduled"));   // sent to Coming up
+    window.dispatchEvent(new Event("studio:poll"));   // its row and the sidebar follow at once (the top bar's QUEUED stamp lands)
   }
   await refresh();
   focusFirst($("topActions").querySelector("button"), $("postGear"));

@@ -5,13 +5,16 @@
 // of the open post, is marked current, as is the page that is open; the open post's Back to its tab is set here too.
 import { $, state, h, icon, post, put, go, announce, whileBusy, currentPost } from "./core.js";
 import { TABS, tabOf, tabNamed, openTab } from "./posts.js";
+import { art } from "../brand.js";
 
 // The studio's pages: [button, icon, tone, the pages it is current on]
 const PAGES = [["goSchedule", "calendar", "ok", ["schedule"]], ["goHot", "flame", "warn", ["hot"]],
   ["goBank", "book", "ready", ["bank", "voice"]], ["goTools", "tool", "accent", ["tools"]], ["goGuide", "help", "quiet", ["guide"]]];
 const FOOT = [["goSettings", "settings", ["settings", "setup"]], ["goTrash", "trash", ["trash"]]];
 
-const mark = (glyph, tone) => h("span", { class: `nav-mark ${tone}`, "aria-hidden": "true" }, icon(glyph, 15));
+// each tab's and page's sticker (art/<name>.webp), in its tone's tile
+const ART = { goSchedule: "schedule", goHot: "hot", goBank: "bank", goTools: "tools", goGuide: "guide", goSettings: "settings", goTrash: "trash" };
+const mark = (name, tone) => h("span", { class: `nav-mark ${tone}`, "aria-hidden": "true" }, art(name));
 
 function current(el, value) {
   if (el.getAttribute("aria-current") === value) return;
@@ -79,13 +82,13 @@ export function init() {
   $("newPost").prepend(icon("plus", 16));
   $("newPost").addEventListener("click", () => newPost($("newPost")));
   put($("postTabs"), TABS.map((t) => h("button", { class: "nav-item", type: "button", id: `tab-${t.id}`, "data-tab": t.id, title: t.hint,
-    onclick: () => openTab(t.id) }, mark(t.icon, t.tone), h("span", { class: "nav-text" }, h("span", { class: "name" }, t.name)))));
-  for (const [id, glyph, tone] of PAGES) {
-    $(id).prepend(mark(glyph, tone));
+    onclick: () => openTab(t.id) }, mark(t.id, t.tone), h("span", { class: "nav-text" }, h("span", { class: "name" }, t.name)))));
+  for (const [id, , tone] of PAGES) {
+    $(id).prepend(mark(ART[id], tone));
     $(id).addEventListener("click", () => go(`#~${$(id).dataset.page}`));
   }
-  for (const [id, glyph] of FOOT) {
-    $(id).prepend(icon(glyph, 17));
+  for (const [id] of FOOT) {
+    $(id).prepend(mark(ART[id], "plain"));
     $(id).addEventListener("click", () => go(`#~${$(id).dataset.page}`));
   }
   $("backTo").prepend(icon("arrow-left", 15));

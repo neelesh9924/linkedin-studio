@@ -1,7 +1,7 @@
 # Third-party notices
 
-LinkedIn Studio includes the work of one other project. Its licence follows, as published by
-that project.
+LinkedIn Studio includes the work of three other projects. Their licences follow, as published by
+those projects.
 
 ## Feather icons
 
@@ -31,6 +31,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Bricolage Grotesque and Caveat
+
+The page's display face and its hand, served from `app/static/fonts/` (the studios' shared look, `app/static/brand.css`):
+Bricolage Grotesque (https://github.com/ateliertriay/bricolage, Copyright 2022 The Bricolage Grotesque Project Authors)
+and Caveat (https://github.com/googlefonts/caveat, Copyright 2014 The Caveat Project Authors), each under the SIL Open
+Font License, Version 1.1, whose full text is beside each font: `app/static/fonts/bricolage-grotesque-OFL.txt` and
+`app/static/fonts/caveat-OFL.txt`.
 
 ## Not included, but used
 

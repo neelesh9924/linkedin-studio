@@ -160,7 +160,7 @@ def test_schedule_shows_coming_up_then_this_month_and_no_getting_set_up_once_eve
     assert page.evaluate("() => !!(document.querySelector('#coming-up').compareDocumentPosition("
                          "document.querySelector('#schedulePage .section-title')) & Node.DOCUMENT_POSITION_FOLLOWING)")
     assert "Getting set up" not in page.locator("#schedulePage").inner_text()
-    assert "the studio asks Publora whether it went out" in page.locator("#coming-up").inner_text()
+    assert "the studio asks Publora whether it went out" in page.locator("#topLede").inner_text()   # the page's sentence, at its top
     assert errors == []
 
 

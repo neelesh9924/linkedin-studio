@@ -2,7 +2,8 @@
 // they follow (#~posts-<tab>, the start: Drafts; #post-<id>, #~schedule, #~hot, #~bank, #~voice, #~tools, #~guide,
 // #~settings, #~trash, #~setup), asking the studio what changed and having each area draw it, and the start. Each area is
 // its module in js/.
-import { $, state, h, icon, api, setTitle, polled, lost, banner, focusFirst, forget } from "./js/core.js";
+import { $, state, h, icon, api, setTitle, polled, lost, banner, focusFirst, forget, currentPost, onPoll, setTop } from "./js/core.js";
+import { art, pop, land, turn as pageTurn } from "./brand.js";
 import { renderSide, takeMade, init as initSidebar } from "./js/sidebar.js";
 import { loadPost, shownPost, forgetRefusal, init as initPost } from "./js/post.js";
 import { showFor, refresh as refreshChat, init as initAssist } from "./js/assist.js";
@@ -30,6 +31,37 @@ const SUMMARY = ["id", "title", "first", "status", "label", "kind", "when", "que
 function show(box) {
   for (const id of BOXES) $(id).hidden = id !== box;
   $("app").classList.toggle("on-page", box !== "postPage");
+}
+
+// The top bar's sticker: the page's, the list's tab's or the open post's (art/<name>.webp), popping in as it changes;
+// and an open post's state set like a stamp on the bar (Approved, Queued, Scheduled, Published), set down with a thud
+// when it changes before the owner's eyes (Approve and queue). The stamp's word is drawn (data-stamp), so the bar's own
+// words stay as they are.
+const PAGE_ART = { schedule: "schedule", hot: "hot", bank: "bank", voice: "bank", tools: "tools", guide: "guide", settings: "settings",
+  setup: "settings", trash: "trash" };
+const STAMPS = { approved: ["Approved", "ready"], queued: ["Queued", "queued"], scheduling: ["Scheduled", "ok"], scheduled: ["Scheduled", "ok"],
+  published: ["Published", "ok"] };
+let topWas = { id: null, stamp: "" };
+function drawTop() {
+  const p = state.page === "post" ? currentPost() : null;
+  const name = p ? posts.tabOf(p) : state.page === "posts" ? state.tab || "drafts" : PAGE_ART[state.page] || "drafts";
+  const box = $("topArt");
+  if (box.dataset.art !== name) {
+    box.dataset.art = name;
+    const sticker = art(name, "floats");
+    box.replaceChildren(sticker);
+    pop(sticker);
+  }
+  const key = !p ? "" : p.status === "approved" && p.queued ? "queued" : p.status;
+  const stamp = $("topStamp");
+  const [words, tone] = STAMPS[key] || [];
+  stamp.hidden = !words;
+  if (words) {
+    stamp.dataset.stamp = words;
+    stamp.className = `stamp top-stamp ${tone}`;
+    if (topWas.id === p.id && topWas.stamp !== key) land(stamp);
+  }
+  topWas = { id: p ? p.id : null, stamp: key };
 }
 
 function replace(hash) {
@@ -76,11 +108,17 @@ async function route() {
   $("title").textContent = title;
   setTitle(`${title} · LinkedIn Studio`);
   const box = `${page === "voice" ? "bank" : page === "setup" ? "setup" : page}Page`;
-  show(box);
-  showFor(page === "bank" || page === "voice" ? { kind: page } : null);
-  module.render($(box), { page, sub, from });
-  renderSide();
-  posts.warnFailed();
+  // the page changes as one: the old page out and the new one in, where you are in the menu sliding across (brand.js
+  // turn; at once under reduced motion). The new page is shown, drawn and focused inside the turn, never while hidden.
+  pageTurn(() => {
+    show(box);
+    showFor(page === "bank" || page === "voice" ? { kind: page } : null);
+    setTop();   // the page fills its top as it draws
+    module.render($(box), { page, sub, from });
+    renderSide();
+    drawTop();
+    posts.warnFailed();
+  });
 }
 
 // A post in the middle, its chat beside it. One made just now gets the focus in the Ask box (or on its text when the
@@ -89,18 +127,21 @@ async function route() {
 function openPost(id) {
   state.page = "post";
   state.postId = id;
-  $("postPage").classList.toggle("loading", !!shownPost() && shownPost().id !== id);
-  show("postPage");
-  $("postGear").hidden = false;
-  showFor({ kind: "post", id });
-  const fresh = takeMade(id);
-  const asked = fresh && !$("app").classList.contains("no-assist") && focusFirst($("askText"));
-  loadPost(id).then(() => {
-    if (state.postId === id) $("postPage").classList.remove("loading");
-    if (fresh && !asked && state.postId === id) focusFirst($("postPage").querySelector(".li-read, .li-edit"));
+  pageTurn(() => {   // a post opened is a page change too (above)
+    $("postPage").classList.toggle("loading", !!shownPost() && shownPost().id !== id);
+    show("postPage");
+    $("postGear").hidden = false;
+    showFor({ kind: "post", id });
+    const fresh = takeMade(id);
+    const asked = fresh && !$("app").classList.contains("no-assist") && focusFirst($("askText"));
+    loadPost(id).then(() => {
+      if (state.postId === id) $("postPage").classList.remove("loading");
+      if (fresh && !asked && state.postId === id) focusFirst($("postPage").querySelector(".li-read, .li-edit"));
+    });
+    renderSide();
+    drawTop();
+    posts.warnFailed();
   });
-  renderSide();
-  posts.warnFailed();
 }
 
 // ---------- asking the studio what changed ----------
@@ -157,6 +198,7 @@ initSidebar();
 initPost();
 initAssist();
 initJobs();
+onPoll(drawTop);   // an open post's state that changes as it is open: its sticker and its stamp
 window.addEventListener("hashchange", route);
 window.addEventListener("studio:poll", () => poll());
 poll();

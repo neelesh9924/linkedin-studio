@@ -2,7 +2,7 @@
 // the left, the result on the right with copy buttons, and under it the tool's earlier results, each shown again with a
 // press. Start a post from this makes a post of a result that holds one (a rewrite, the draft audited, a repurposed
 // post, a hook's template) and opens it. Nothing here goes out.
-import { state, h, icon, api, post, put, number, announce, whileBusy, drawIfChanged, copyButton, go, focusFirst } from "./core.js";
+import { state, h, icon, api, post, put, number, announce, whileBusy, drawIfChanged, copyButton, go, focusFirst, setTop } from "./core.js";
 import { drawWorking, problemCard } from "./jobs.js";
 import { auditView } from "./audit.js";
 import { wordDiff } from "./wdiff.js";
@@ -80,9 +80,8 @@ function draw() {
     event.preventDefault();
     pick(list[(to + list.length) % list.length].dataset.tool, false, true);
   });
-  put(box, h("div", { class: "page-width" },
-    h("p", { class: "lede" }, "One skill per tool. Nothing here posts to LinkedIn: you copy what you want."),
-    tabs, data.tools.map((t) => pane(t))));
+  setTop(h("p", null, "One skill per tool. Nothing here posts to LinkedIn: you copy what you want."));
+  put(box, h("div", { class: "page-width" }, tabs, data.tools.map((t) => pane(t))));
   pick(current);
 }
 

@@ -8,8 +8,9 @@
 // the focus that was in it. Search the news, between the panel and the lists and never drawn again (typing keeps its
 // place): the items with every word in their title, source, area, rank, why or post (search.js), the words marked, the
 // fold open while it holds some; Esc empties it, / comes back to it (palette.js).
-import { $, state, h, icon, api, post, put, plural, announce, whileBusy, drawIfChanged, focusFirst, go } from "./core.js";
+import { $, state, h, icon, api, post, put, plural, announce, whileBusy, drawIfChanged, focusFirst, go, seal, setTop } from "./core.js";
 import { drawWorking, problemCard } from "./jobs.js";
+import { art } from "../brand.js";
 import { wordsOf, find, marked } from "./search.js";
 
 let box = null;
@@ -96,13 +97,14 @@ function draw() {
   }));
   const read = d.reading ? (d.fetched ? `Reading the news again. Below: what was read ${d.fetched}.` : "Reading the news…")
     : d.fetched ? `Read ${d.fetched}.` : "";
+  setTop(h("p", null, `The last ${d.days} days from the teams behind your tools, the Android and iOS newsletters, the Swift and `
+      + "Django forums, engineering blogs, dev.to and Hacker News. Each item is ranked by how it fits you and whether it "
+      + "makes a post; Draft writes the post its rank saw, with the link in the first comment."),
+    [seal(d.topics.length, d.topics.length === 1 ? "Item" : "Items", { turn: -5 })]);
   put(head,
     h("section", { class: "panel", "aria-labelledby": "hot-title" },
-      h("header", { class: "panel-head" }, h("span", { class: "panel-mark" }, icon("flame", 17)),
-        h("div", null, h("h2", { id: "hot-title" }, "The news in your niche, ranked for you"),
-          h("p", null, `The last ${d.days} days from the teams behind your tools, the Android and iOS newsletters, the Swift and `
-            + "Django forums, engineering blogs, dev.to and Hacker News. Each item is ranked by how it fits you and whether it "
-            + "makes a post; Draft writes the post its rank saw, with the link in the first comment.")),
+      h("header", { class: "panel-head" }, art("hot", "head-art"),
+        h("div", null, h("h2", { id: "hot-title" }, "The news in your niche, ranked for you")),
         h("span", { class: "panel-tools" }, h("span", { class: "soft hot-read", role: "status" }, read), again)),
       ranking(d)),
     d.problems.length ? h("p", { class: "soft hot-problems" }, icon("info", 14),

@@ -2,8 +2,9 @@
 // up, Move down, First, Post now… and Take out, and the posting times still free; Check Publora), getting set up until
 // every step is done, then this month (posts used against the limit, the next post, Claude's status). Drawn again, a row
 // of Coming up keeps the focus on the same button of the same post.
-import { state, h, icon, api, post, put, announce, whileBusy, drawIfChanged, focusFirst, go } from "./core.js";
+import { state, h, icon, api, post, put, announce, whileBusy, drawIfChanged, focusFirst, go, seal, setTop } from "./core.js";
 import { drawWorking } from "./jobs.js";
+import { art, count } from "../brand.js";
 import { confirmNow } from "./post.js";
 
 let box = null;
@@ -56,6 +57,9 @@ function ring(used, limit) {
 function draw() {
   const d = data;
   const left = d.steps.filter((s) => !s.done);
+  setTop(h("p", { class: "lede-wide" }, postingSentence(d)),
+    [seal(d.coming.filter((c) => c.kind === "queued").length, "Queued", { turn: -6 }), seal(d.coming.filter((c) => c.kind === "publora").length, "At Publora", { turn: 5 })]);
+  requestAnimationFrame(() => count(box.querySelectorAll(".month-count")));   // this month's figure counts up as its ring draws in
   put(box, h("div", { class: "page-width" },
     d.problems.map((p) => h("div", { class: "notice bad" }, icon("alert", 16), h("div", null, p))),
     comingUp(d),
@@ -69,7 +73,7 @@ function draw() {
     h("div", { class: "grid cols-3" },
       h("section", { class: "panel" }, h("div", { class: "panel-body" },
         h("div", { class: "ring-row" }, ring(d.used, d.limit || d.used || 1),
-          h("div", { class: "stat" }, h("span", { class: "label" }, `Posts in ${d.month}`), h("span", { class: "big" }, `${d.used} `,
+          h("div", { class: "stat" }, h("span", { class: "label" }, `Posts in ${d.month}`), h("span", { class: "big" }, h("span", { class: "month-count", "data-count": String(d.used) }, String(d.used)), " ",
             h("small", null, d.limit ? `of ${d.limit}` : "no limit")))),
         h("p", { class: "soft" }, `Scheduled or published from here, counted by ${d.tz} month. Publora keeps its own count.`))),
       h("section", { class: "panel" }, h("div", { class: "panel-body stat" },
@@ -93,6 +97,14 @@ function draw() {
 // Coming up: what goes out and when, earliest first. A post at Publora keeps its time (Cancel on Publora, in its gear,
 // frees the day); a queued one shows its place in line and the time that gives it, with Move up, Move down, First, Post
 // now… and Take out; a posting time nobody has yet says Free. Each button names its post to a screen reader.
+// Schedule's sentence: in the page's top on a wide screen; on a phone, where it ran about twelve lines in the top, under
+// Coming up's name as before (the owner's word, 28 Nov 2026). One sentence, shown in one place at a time (app.css).
+function postingSentence(d) {
+  return `Your posting times: ${d.posting}. Each post you queue takes the next free one, a post a day at most, and `
+    + `goes to Publora by itself once its time is ${d.window} days away${d.at_once ? ` and fewer than ${d.at_once} are waiting there` : ""}, `
+    + "while the studio is open. Once a post’s time has passed, the studio asks Publora whether it went out.";
+}
+
 function comingUp(d) {
   const atPublora = d.coming.some((c) => c.kind === "publora");
   const check = atPublora ? h("button", { class: "btn small ghost", type: "button", "data-keep": "check-publora" }, icon("refresh", 14), h("span", null, "Check Publora")) : null;
@@ -104,19 +116,19 @@ function comingUp(d) {
   const times = h("button", { class: "btn small ghost", type: "button", onclick: () => go("#~settings-posting") }, icon("clock", 14),
     h("span", null, "Posting times"));
   return h("section", { class: "panel", id: "coming-up", "aria-labelledby": "coming-title" },
-    h("header", { class: "panel-head" }, h("span", { class: "panel-mark" }, icon("calendar", 17)),
-      h("div", null, h("h2", { id: "coming-title" }, "Coming up"),
-        h("p", null, `Your posting times: ${d.posting}. Each post you queue takes the next free one, a post a day at most, and `
-          + `goes to Publora by itself once its time is ${d.window} days away${d.at_once ? ` and fewer than ${d.at_once} are waiting there` : ""}, `
-          + "while the studio is open. Once a post’s time has passed, the studio asks Publora whether it went out.")),
+    h("header", { class: "panel-head" }, art("scheduled", "head-art"),
+      h("div", null, h("h2", { id: "coming-title" }, "Coming up"), h("p", { class: "lede-narrow" }, postingSentence(d))),
       h("span", { class: "panel-tools" }, times, check)),
     d.coming.length ? h("ol", { class: "coming" }, d.coming.map(comingRow))
-      : h("div", { class: "panel-body soft" }, "Nothing is coming up. Approve and queue a post: it takes your next free posting time."));
+      : h("div", { class: "panel-body soft coming-none" }, art("schedule", "empty-art"), h("p", null, "Nothing is coming up. Approve and queue a post: it takes your next free posting time.")));
 }
+
+const DAY = /^(\w{3}) (\d{1,2}) (\w{3})/;
+const pageOf = (when) => { const m = DAY.exec(String(when || "")); return m ? { "data-wday": m[1], "data-day": m[2], "data-mon": m[3] } : {}; };
 
 function comingRow(c) {
   if (c.kind === "free") {
-    return h("li", { class: "coming-row free" }, h("span", { class: "coming-when" }, c.when),
+    return h("li", { class: "coming-row free", ...pageOf(c.when) }, h("span", { class: "coming-when" }, c.when),
       h("span", { class: "coming-what soft" }, "Free: no post yet"));
   }
   const p = c.post;
@@ -130,7 +142,7 @@ function comingRow(c) {
     moveButton(c, "first", "chevrons-up", "First in line", c.place === 1),
     postNow(c),
     takeOut(c)) : null;
-  return h("li", { class: `coming-row ${c.kind}` }, h("span", { class: "coming-when" }, c.when || "No free time"), open, chip, tools,
+  return h("li", { class: `coming-row ${c.kind}`, ...pageOf(c.when) }, h("span", { class: "coming-when" }, c.when || "No free time"), open, chip, tools,
     c.error ? h("small", { class: "coming-note" }, icon("alert", 13), c.error) : null);
 }
 

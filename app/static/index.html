@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-studio="linkedin">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,6 +9,7 @@
   <title>LinkedIn Studio</title>
   <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
   <script src="/static/theme.js"></script>
+  <link rel="stylesheet" href="/static/brand.css">
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/attach.css">
 </head>
@@ -42,15 +43,18 @@
       <p id="sideFoot" class="side-foot"><span>Runs on this PC. A post goes out only when you queue it, schedule it or post it now.</span></p>
     </aside>
 
-    <main class="main">
+    <main class="main view-turn">
       <div id="banners" class="banners" hidden></div>
-      <header id="top" class="topbar">
+      <header id="top" class="topbar flood edged">
+        <div id="topArt" class="top-art" aria-hidden="true"></div>
+        <span id="topStamp" class="stamp top-stamp" aria-hidden="true" hidden></span>
         <div class="titles">
           <button id="backTo" class="btn ghost small back-to" type="button" hidden><span>Drafts</span></button>
           <h1 id="title"></h1>
           <span id="status" role="status"></span>
         </div>
         <div id="topActions" class="top-actions"></div>
+        <div id="topMore" class="top-more"><div id="topLede" class="top-lede"></div><div id="topFigures" class="flood-figures"></div></div>
         <button id="postGear" class="btn ghost square" type="button" aria-label="This post’s settings"
                 title="Its title, its versions, New draft from this, Move to Trash" hidden></button>
         <button id="showAssist" class="btn ghost" type="button" hidden><span>Ask Claude</span></button>

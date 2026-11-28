@@ -8,7 +8,8 @@
 // top looks in every post, whatever the tab (search.js); / comes to it from anywhere (palette.js), Esc empties it, ↓ goes
 // to the first post and Enter opens it. A post opened from here has Back to its tab above it, and Alt+↑/↓ step through
 // that tab (stepPost). A post that did not go out is named across the top of every page until it is dealt with.
-import { $, state, h, icon, put, go, banner, drawIfChanged, focusFirst, announce, plural, currentPost } from "./core.js";
+import { art } from "../brand.js";
+import { $, state, h, icon, seal, setTop, put, go, banner, drawIfChanged, focusFirst, announce, plural, currentPost } from "./core.js";
 import { wordsOf, findPost, lineOf, marked, ensure, shownAlready } from "./search.js";
 
 // The tabs, one definition for the sidebar, this page, Back, Alt+↑/↓ and Ctrl+K. Every status is in exactly one.
@@ -29,6 +30,7 @@ const TAB_OF = Object.fromEntries(TABS.flatMap((t) => t.statuses.map((s) => [s, 
 // A queued post is approved, but it goes out by itself at its time: it is under Scheduled, with the posts at Publora.
 export const tabOf = (p) => (p && p.status === "approved" && p.queued ? "scheduled" : p && TAB_OF[p.status]) || "drafts";
 export const tabNamed = (id) => TABS.find((t) => t.id === id) || TABS[0];
+const ONE = { drafts: "Draft" };   // a seal's word for one post, where the tab's name is a plural
 
 // Where a post stands, in its row and the top bar's chip: Claude at work on it first, and for how long once that is a
 // minute or more; the date it goes out, went out or was due, once it has one. The chip is drawn from the full post too,
@@ -194,10 +196,8 @@ function draw() {
   const mine = state.posts.filter((p) => tabOf(p) === tab.id);
   const rows = words.length ? found(words) : mine.map(rowOf);
   const said = saidOf(tab, mine);
-  drawIfChanged(head, JSON.stringify([tab.id, said]), () => put(head,
-    h("section", { class: "panel posts-head", "aria-labelledby": "posts-title" },
-      h("header", { class: "panel-head" }, h("span", { class: `panel-mark ${tab.tone}` }, icon(tab.icon, 17)),
-        h("div", null, h("h2", { id: "posts-title" }, tab.name), h("p", { id: "posts-said" }, said))))));
+  setTop(h("p", { id: "posts-said" }, said), [seal(mine.length, mine.length === 1 ? ONE[tab.id] || tab.name : tab.name, { turn: 5 })]);
+  drawIfChanged(head, tab.id, () => put(head, h("h2", { id: "posts-title", class: "sr-only" }, tab.name)));
   const counted = words.length && rows.length ? `${rows.length} of ${plural(state.posts.length, "post", "posts")} match, in every tab` : "";
   if ($("postFound").textContent !== counted) $("postFound").textContent = counted;
   drawIfChanged(list, JSON.stringify([tab.id, words, rows, !state.posts.length]), () => {
@@ -226,14 +226,14 @@ function empty(tab, words) {
   if (words.length) return h("p", { class: "soft posts-none" }, `No posts match “${query.trim()}”.`);
   if (!state.posts.length) {
     return h("div", { class: "empty" },
-      h("div", { class: "empty-mark" }, icon("file", 26)),
+      art("drafts", "floats"),
       h("h2", null, "No posts yet"),
       h("p", null, "Start a post and tell Claude what it is about, or draft one from the news in Hot topics. A post opens as LinkedIn will show it."),
       h("div", { class: "form-foot" },
         h("button", { class: "btn primary", type: "button", onclick: () => $("newPost").click() }, icon("plus", 15), h("span", null, "New post")),
         h("button", { class: "btn", type: "button", onclick: () => go("#~hot") }, icon("flame", 15), h("span", null, "Hot topics"))));
   }
-  return h("div", { class: "posts-empty" }, h("span", { class: `panel-mark ${tab.tone}` }, icon(tab.icon, 18)), h("p", null, tab.empty));
+  return h("div", { class: "posts-empty" }, art(tab.id, "empty-art"), h("p", null, tab.empty));
 }
 
 // ---------- the open post's tab ----------

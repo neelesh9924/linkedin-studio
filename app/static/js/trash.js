@@ -3,7 +3,8 @@
 // Each button says whose it is ("Put back, <title>"). After each, the line that says what happened has the focus and is
 // said; drawn again after a poll, the focus stays where it was (the same button of the same post, or that line).
 import { state, h, icon, api, post, put, plural, announce, whileBusy, focusFirst, showDialog, closeDialog, closeButton,
-  drawIfChanged } from "./core.js";
+  drawIfChanged, setTop } from "./core.js";
+import { art } from "../brand.js";
 
 const SHOWN_NAMES = 8;   // a confirmation names this many, then "and N more"
 const WAS = { draft: "it was a draft", approved: "it was approved", failed: "its sending had failed", cancelled: "it was cancelled on Publora" };
@@ -46,11 +47,11 @@ async function draw(done = null) {
       empty = h("button", { class: "btn danger", type: "button", "data-keep": "empty" }, icon("trash", 15), h("span", null, "Empty trash"));
       empty.addEventListener("click", () => askEmpty());
     }
+    setTop(h("p", null, "The posts you moved here, newest first. Put one back as it was, or delete it forever."));
     put(box, h("div", { class: "page-width" },
       h("section", { class: "panel", id: "trash" },
-        h("header", { class: "panel-head" }, h("span", { class: "panel-mark" }, icon("trash", 17)),
-          h("div", null, h("h2", null, "Trash"),
-            h("p", null, "The posts you moved here, newest first. Put one back as it was, or delete it forever."))),
+        h("header", { class: "panel-head" }, art("trash", "head-art"),
+          h("div", null, h("h2", null, "Trash"))),
         h("div", { class: "form" },
           notice ? h("div", { class: "results" }, line(notice.kind, notice.said)) : null,
           entries.length ? h("div", { class: "form-foot" },
