@@ -230,8 +230,9 @@ def test_make_image_keeps_the_picture_for_the_post_at_most_a_few_a_request(studi
     db = app.state.db
     made = []
     monkeypatch.setattr(codex, "chatgpt_ready", lambda: True)
-    monkeypatch.setattr(codex, "make_picture", lambda prompt, shape, cancel: (made.append((prompt, shape)) or
-                                                                                (b"\x89PNG-" + bytes([len(made)]), 1200, 627, "image/png")))
+    monkeypatch.setattr(codex, "make_picture", lambda prompt, shape, cancel, **_: (made.append((prompt, shape)) or
+                                                                                    (b"\x89PNG-" + bytes([len(made)]), 1200, 627, "image/png",
+                                                                                     "chatgpt", "")))
     post = add_post(db)
     answers = []
     runner.script = lambda req: (answers.extend(tool(client, req, "make_image", {"prompt": "a calm desk at night, flat shapes"})
@@ -324,7 +325,8 @@ def test_a_cards_art_is_drawn_by_chatgpt_within_the_requests_pictures_and_the_ne
     monkeypatch.setattr(codex, "chatgpt_ready", lambda: True)
     drawn = []
     monkeypatch.setattr(codex, "make_picture",
-                        lambda prompt, shape, cancel=None: (drawn.append((prompt, shape)), (PNG, 1080, 1080, "image/png"))[1])
+                        lambda prompt, shape, cancel=None, **_: (drawn.append((prompt, shape)),
+                                                                 (PNG, 1080, 1080, "image/png", "chatgpt", ""))[1])
     db = app.state.db
     post = add_post(db)
     answers = []
@@ -351,7 +353,7 @@ def test_art_is_left_out_and_said_when_chatgpt_cant_draw_it(studio, monkeypatch)
                                  RunResult(outcome="ok", text="Made it.", clean_text="Made it."))[-1]
     wait_for(db, ask(client, add_post(db), "Make a card."), 10)
     said, failed = answers[0]
-    assert not failed and "left out: ChatGPT isn't set up for pictures" in said
+    assert not failed and "left out: neither ChatGPT nor Gemini is set up for pictures" in said
     assert carousel.art_files(loads(db.one("SELECT spec FROM images WHERE source='card'")["spec"], {})) == []
 
 
@@ -368,7 +370,7 @@ def test_try_another_look_draws_the_same_slides_in_the_next_look_in_their_place(
     assert picked["image"]["look"] == "terminal" and loads(db.one("SELECT spec FROM images WHERE id=?", (made["id"],))["spec"], {})["tint"] == 2
     assert "The look is one of" in client.post(f"/api/post/{post}/carousel", json={"again": made["id"], "look": "neon"}).json()["error"]
     no_art = client.post(f"/api/post/{post}/carousel", json={"spec": CARD}).json()
-    assert no_art["said"] == ["Its art was left out: ChatGPT isn't set up for pictures."] and no_art["image"]["card"]
+    assert no_art["said"] == ["Its art was left out: neither ChatGPT nor Gemini is set up for pictures."] and no_art["image"]["card"]
 
 
 def test_make_image_says_why_when_pictures_are_off(studio, monkeypatch):

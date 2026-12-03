@@ -63,7 +63,7 @@ LANES = [
                 "shows as a swipeable document, the words drawn as text. Use this carousel puts it on, alone.",
                 "Once a post is approved, scheduled or published its text is locked: Claude can still audit it, "
                 "and says what unlocks it."],
-         "gives": "Changes in your voice, and pictures from ChatGPT ({per_request} at most a request)."},
+         "gives": "Changes in your voice, and pictures from ChatGPT or Gemini ({per_request} at most a request)."},
         {"id": "audit", "shot": "post", "title": "Audit and revise", "icon": "check-circle", "where": "The post", "href": "#~posts",
          "claude": "Runs Claude, about 40 seconds", "demo": "audit",
          "do": ["Press Audit. The findings appear beside the post: red must be fixed, amber is worth a look. Ask "
@@ -191,7 +191,8 @@ SCREENS = [
      "purpose": "A conversation beside each post, kept with it.",
      "points": ["Ask for any change; Claude rewrites the post and keeps a version.",
                 "It runs your skills: the post writer, the humanizer, the audit and the hook extractor.",
-                "Ask for an illustration and ChatGPT makes one, or for a carousel or a card: Claude lays the post out "
+                "Ask for an illustration and ChatGPT and Gemini each draw one for you to pick from (or the one that can), "
+                "or ask for a carousel or a card: Claude lays the post out "
                 "as slides (a cheat sheet, a before and after, a code card, steps, a figure…) in a look unlike your "
                 "last ones, with ChatGPT art where a character or an object helps; Add to the post (Use this carousel) "
                 "puts it on.",
@@ -249,7 +250,8 @@ SCREENS = [
                 "the Model every run uses, picked from a list: the account's default, Sonnet, Opus or Haiku.",
                 "Change folders: where the skills, the Claude program and its sign-in are on this PC. It names the "
                 "account beside each login folder, and refuses one that is not signed in.",
-                "ChatGPT: who is signed in for pictures, and how many were made today.",
+                "ChatGPT: who is signed in for pictures, and how many were made today. Gemini: whether agy is signed in, "
+                "what is left of its allowance, and how many it drew today.",
                 "You in the preview: your name, headline and photo for every post's preview. They stay on this PC; "
                 "Put them on carousels too (off at first) puts them on carousel slides drawn from then on.",
                 "Posting times: the days, and a time for each, that the queue gives its posts. One post a day at "

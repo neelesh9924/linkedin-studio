@@ -7,7 +7,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app import apify_key, hot  # noqa: E402
+from app import apify_key, gemini, hot  # noqa: E402
 from app.claude_runner import ClaudeRunner  # noqa: E402
 from app.config import Config  # noqa: E402
 from app.db import dumps, utcnow  # noqa: E402
@@ -33,6 +33,20 @@ def no_real_apify_key(monkeypatch):
     monkeypatch.setenv("LINKEDIN_STUDIO_TEST_APIFY_KEY", "")   # none; and whatever a test sets goes when it ends
 
 
+@pytest.fixture(autouse=True)
+def no_real_agy(tmp_path, monkeypatch):
+    """Gemini's pictures in a test: agy's home is a folder of the test's own (the stand-in, tests/fake_agy.py, draws
+    there), never ~/.gemini; the sign-in's window stays hidden; a busy model is tried again at once. The cfg fixture
+    names an agy that is nowhere, so nothing finds the real one: a test that draws with Gemini gives the stand-in."""
+    monkeypatch.setattr(gemini, "HOME", tmp_path / "agy-home")
+    monkeypatch.setattr(gemini, "WAIT", 0.2)
+    monkeypatch.setattr(gemini, "SHOW", gemini.NO_WINDOW)
+    monkeypatch.setenv("FAKE_AGY_HOME", str(tmp_path / "agy-home"))
+    monkeypatch.setenv("FAKE_AGY_LOG", str(tmp_path / "agy.jsonl"))
+    for name in ("FAKE_AGY_MODE", "FAKE_AGY_LOGIN", "FAKE_AGY_LEFT", "FAKE_AGY_PICTURE", "FAKE_AGY_DELAY"):
+        monkeypatch.delenv(name, raising=False)
+
+
 REAL_SKILLS = ROOT.parent / "linkedin-skills"    # the real clone, next to this folder; tests that need it skip without it
 TOKEN = "t0ken-for-tests"
 
@@ -55,7 +69,8 @@ def cfg(tmp_path) -> Config:
     confdir = tmp_path / "claude-config"
     confdir.mkdir()
     return Config(skills_dir=skills, claude_bin=Path(sys.executable), claude_config_dir=confdir, port=8799,
-                  monthly_post_limit=15, timezone="Asia/Kolkata", model="sonnet", max_turns=12, timeout_seconds=30)
+                  monthly_post_limit=15, timezone="Asia/Kolkata", model="sonnet", max_turns=12, timeout_seconds=30,
+                  gemini_bin=str(tmp_path / "no-agy" / "agy.exe"))
 
 
 @pytest.fixture

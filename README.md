@@ -11,7 +11,9 @@ You double-click a shortcut and an app window opens. Closing the window stops ev
 - **Pictures and carousels:** a post goes out with up to 10 pictures, or one carousel: slides
   Claude lays out from the post, drawn by the studio as a PDF that LinkedIn shows as a swipeable
   document (the words are drawn as text, so nothing is misspelt). Illustrations are optional:
-  Claude can ask ChatGPT for one, through OpenAI's Codex CLI signed in as your own ChatGPT account.
+  Claude can ask ChatGPT for one, through OpenAI's Codex CLI signed in as your own ChatGPT account, and Gemini beside
+  it, through Google's Antigravity CLI (`agy`) signed in as your own Google plan: when both can, both draw it and you
+  pick one in the chat; when one can't (not signed in, out of its allowance, busy), the other draws alone.
 - **Comments and replies:** drafted for you to copy. The app never posts them.
 - **Storage:** everything stays on this machine (`data\`, plus two files in the skills repo).
 
@@ -180,7 +182,7 @@ blank where it has no fact of yours, instead of inventing one:
 | Story Bank & Voice | Both files, formatted, with the sections that have material; the Interviewer (`linkedin-interviewer`) and the voice-profile builder (`linkedin-humanizer --mode profile`) as chats beside them. **Ask me about this** on a filled Story Bank entry starts a short interview about that entry alone, in a new conversation |
 | Tools | Humanize, Audit, Hook extractor, Comment drafter, Repurposer, Profile optimizer. Input, result, copy buttons, and each tool's last ten results under **Earlier results**. **Start a post from this** turns a rewrite, an audited draft (its findings with it), a hook's template or a repurposed post into a new post and opens it |
 | Guide | The routine step by step with a picture of each screen (light or dark, as the app is), what each button does, the four post states, shortcuts and limits |
-| Settings | Claude's version, **the account its login folder is signed in to** (**Check the sign-in** asks again), your **Publora plan** (Starter or Pro: how many posts a month, how many wait at Publora at a time, how far ahead; the studio restarts to use it), the **Model** every run uses (a dropdown: the account's default, Sonnet, Opus or Haiku, saved as you pick it into `config.local.toml`) and **Change folders**; publishing keys (as dots, or Missing: the eye beside one shows it, after a warning), **Posting times** (the days and times the queue gives its posts), ChatGPT, **You in the preview** (your name, headline and photo for each post's preview, and on carousels only when you tick **Put them on carousels too**), **Post style** (the four sliders new drafts are written with), light/dark/auto, **Backup and restore** (one file of everything of yours, never a key; see Backups below), the two health checks, recent runs, Quit. Jump links at the top; each section has its own address (`#~settings-claude`, `-publishing`, `-posting`, `-chatgpt`, `-profile`, `-style`, `-appearance`, `-backup`, `-health`, `-runs`, `-app`) |
+| Settings | Claude's version, **the account its login folder is signed in to** (**Check the sign-in** asks again), your **Publora plan** (Starter or Pro: how many posts a month, how many wait at Publora at a time, how far ahead; the studio restarts to use it), the **Model** every run uses (a dropdown: the account's default, Sonnet, Opus or Haiku, saved as you pick it into `config.local.toml`) and **Change folders**; publishing keys (as dots, or Missing: the eye beside one shows it, after a warning), **Posting times** (the days and times the queue gives its posts), ChatGPT, **Gemini** (agy found by itself, signed in or not, what is left of this week's and the five-hour allowance and when each renews, pictures made today, **Sign in**), **You in the preview** (your name, headline and photo for each post's preview, and on carousels only when you tick **Put them on carousels too**), **Post style** (the four sliders new drafts are written with), light/dark/auto, **Backup and restore** (one file of everything of yours, never a key; see Backups below), the two health checks, recent runs, Quit. Jump links at the top; each section has its own address (`#~settings-claude`, `-publishing`, `-posting`, `-chatgpt`, `-gemini`, `-profile`, `-style`, `-appearance`, `-backup`, `-health`, `-runs`, `-app`) |
 | Trash | Posts moved there: Put back, Delete forever…, Empty trash |
 
 **Keys.** / goes to the search (on Hot topics, the news's own); Ctrl+K searches posts, pages and actions; Alt+N starts a new post; Ctrl+/ goes to Ask
@@ -231,7 +233,10 @@ Then:
 4. **Pictures (optional).** Install the Codex CLI (`npm install -g @openai/codex`). In
    **Settings → ChatGPT**, name a folder of its own for Codex's sign-in (its Codex home), save,
    and press **Sign in**. There is no default: the PC's own `.codex` folder may be signed in to
-   another account, so it is never used. Empty means pictures are off.
+   another account, so it is never used. Empty means ChatGPT's pictures are off.
+   For Gemini's pictures beside ChatGPT's, install Google's Antigravity CLI (`agy`; it goes to
+   `C:\Users\you\AppData\Local\agy\bin\agy.exe`, which the studio finds by itself), then press **Sign in** under
+   **Settings → Gemini**: agy opens in a window of its own; sign in to Google there, then close it. No API key is used.
 
 ### Setting the three folders
 
@@ -291,6 +296,16 @@ limits, `codex_home`) are explained there.
   on the Settings page. The rules: LinkedIn's sizes (1200 x 627 or 1080 x 1080), an
   illustration and never something passed off as a photo, a word or two at most, no real
   people's faces. A picture goes out only if you put it on the post.
+- **Gemini's pictures, side by side.** When both can draw, ChatGPT and Gemini draw each picture at once (a carousel's
+  art too, every piece at once), and the two show side by side under Claude's steps in the post's chat, with **Use
+  ChatGPT's** and **Use Gemini's** and the time left; Claude waits for your pick, and ChatGPT's is used when you don't
+  pick within 3 minutes. When one can't, the other draws alone. Both are counted (the one you didn't pick spent its
+  allowance too), and the picture is kept with who drew it. agy runs headless in an empty folder of its own, asked for
+  exactly one picture; the picture is taken from that run's own folder in agy's home and that folder deleted, only that
+  one. Every API key, token and credential is left out of agy's environment, so only your plan's sign-in is used and
+  nothing is billed. Gemini's pictures are JPGs, with no clear ground, so a carousel's sticker is asked of it on a flat
+  ground of a colour the sticker doesn't use, which the studio makes clear. When Google has no room for its image
+  model, Gemini is tried twice more, 10 seconds apart, then called busy.
 - **Approving.** Approve refuses text that still contains placeholder slots like `[N]` or
   `[DD Month YYYY]`. The writer leaves these where it has no real fact.
 - **Scheduling happens exactly once:**
@@ -362,7 +377,8 @@ test fails if a tracked file ever looks like one of those or like a real Publora
 | API keys | `linkedin-skills\.env`, and the Apify key as the Windows user variable `APIFY_TOKEN` (Settings shows each as dots; the eye shows it, after a warning) |
 
 `data\` and `config.local.toml` are gitignored here. The ChatGPT sign-in itself stays in the
-Codex home you named; the app reads only who is signed in.
+Codex home you named; the app reads only who is signed in. Gemini's sign-in stays where agy keeps it (Windows'
+Credential Manager); the app asks agy only whether it is signed in and what is left of the allowance.
 
 ## Backups
 
@@ -456,6 +472,9 @@ itself.
 | "No answer from Publora … may or may not have created the post" | Check the Publora dashboard, then use **Retry**. It reuses the same idempotency key (and, for a post with a picture, carries on from the step that failed), so it can't create a second copy. |
 | Settings → ChatGPT says the Codex CLI was not found | Install it (`npm install -g @openai/codex`), or set `codex_bin` in `config.local.toml` to its `codex.exe`. |
 | Settings → ChatGPT says Codex is not signed in | Press **Sign in** there and finish ChatGPT's sign-in in the browser window Codex opens. |
+| Settings → Gemini says agy was not found | Install Google's Antigravity CLI, or give the whole path to its `agy.exe` there (or `gemini_bin` in `config.local.toml`). |
+| Settings → Gemini says Gemini is not signed in | Press **Sign in** there, sign in to Google in the agy window that opens, then close that window. |
+| A picture says "Gemini is busy" | Google had no room for its image model after three tries; ChatGPT's picture is used alone, and the next picture tries again. |
 | Error page: browser not found | Set `browser_path` in `config.local.toml` to `chrome.exe` or `msedge.exe`. |
 | A job says "Claude answered, but not in the shape the app reads" | Claude answered without the result block. Its full reply is shown; press **Try again**. |
 | Approve says there are placeholder slots | Use **Next blank** to fill in every `[…]` with a real detail (or delete the sentence), then approve. |
@@ -472,6 +491,7 @@ cd C:\path\to\linkedin-studio
 .venv\Scripts\python -m pytest            # API, security, jobs, scheduling, chats, pictures, and the page in Chrome
 .venv\Scripts\python -m app               # dev server; prints the sign-in URL
 .venv\Scripts\python dev\demo_server.py   # the page with stand-ins: no Claude, no Publora, no ChatGPT, made-up data
+                                          # (--pictures: stand-in ChatGPT and Gemini, both signed in, to pick between)
 ```
 
 The demo server is the way to work on the page: every job finishes in a few seconds with canned
@@ -481,7 +501,8 @@ in-between state can be looked at without spending anything (`--empty` starts it
 - The back end is a JSON API on FastAPI: `app\main.py` (the app, its state and jobs),
   `app\api_posts.py` (posts, their chats, versions, pictures, scheduling) and `app\api_pages.py`
   (the other pages). `app\mcp.py` serves the studio's tools to a post's chat; `app\codex.py`
-  makes ChatGPT's pictures; `app\status_check.py` asks Publora, read-only, whether a post whose
+  makes ChatGPT's pictures, and Gemini's beside them through `app\gemini.py` (shared byte for byte with another studio
+  built like this one, with `tests\test_gemini.py` and `tests\fake_agy.py`); `app\status_check.py` asks Publora, read-only, whether a post whose
   time has passed went out; `app\posting.py` is the posting times and the queue; `app\profile.py`
   keeps You in the preview; `app\style.py` says what each step of the Post style sliders tells
   the writer.

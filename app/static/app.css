@@ -1039,3 +1039,22 @@ body:has(> .app.bare) .toasts { left: 18px; max-width: calc(100vw - 36px); }
 .hot-rank.strengthen b { color: var(--on-seal); }
 .hot-rank.drop::before { background: var(--surface-3); } .hot-rank.drop b { color: var(--text-2); }
 .hot-rank:not(.none) small { display: none; }
+
+/* ChatGPT's and Gemini's pictures side by side in the chat, to pick one (a sticker on a checkerboard: its clear ground
+   shows) */
+.picks { display: grid; gap: 10px; }
+.picks:empty { display: none; }
+.pick { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--line-2); border-radius: var(--radius-s);
+  background: var(--surface); }
+.pick-title { margin: 0; font: 600 14px var(--display); color: var(--text); }
+.pick-words { margin: 0; color: var(--text-2); font-size: 12.5px; }
+.pick-left { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.pick-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pick-one { display: grid; gap: 6px; align-content: start; margin: 0; }
+.pick-one img { display: block; width: 100%; aspect-ratio: 1200 / 627; object-fit: contain; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--surface-2); }
+.pick.art .pick-one img { aspect-ratio: 1; background: repeating-conic-gradient(var(--surface-2) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px; }
+.pick-one figcaption { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.pick-one .btn { justify-self: start; }
+.pick-one.chosen img { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.pick-done { margin: 0; font-weight: 600; color: var(--accent-ink); }

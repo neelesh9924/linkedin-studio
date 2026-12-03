@@ -623,7 +623,7 @@ function drawMedia() {
 
 function altOf(p, n = 0) {
   if (p.kind === "carousel") return `Slide ${n + 1} of ${p.pages}: ${p.title}`;
-  return p.source === "chatgpt" ? `Illustration: ${p.prompt.slice(0, 140)}` : p.prompt ? `Picture: ${p.prompt.slice(0, 140)}` : "Picture";
+  return p.source === "chatgpt" || p.source === "gemini" ? `Illustration: ${p.prompt.slice(0, 140)}` : p.prompt ? `Picture: ${p.prompt.slice(0, 140)}` : "Picture";
 }
 
 function pictureGrid(media) {
@@ -911,7 +911,7 @@ function thumb(p, media) {
   }
   const look = p.look ? ` · ${p.look[0].toUpperCase()}${p.look.slice(1)}` : "";
   const caption = isDoc ? `Carousel · ${plural(p.pages, "slide", "slides")}${look}` : p.card ? `Card${look}`
-    : p.source === "chatgpt" ? `${p.width} × ${p.height} · ChatGPT` : `Attached: ${p.prompt}`;
+    : p.source === "chatgpt" ? `${p.width} × ${p.height} · ChatGPT` : p.source === "gemini" ? `${p.width} × ${p.height} · Gemini` : `Attached: ${p.prompt}`;
   return h("figure", { class: `thumb${p.chosen ? " chosen" : ""}${p.shape === "square" ? " square" : ""}${isDoc ? " carousel" : p.card ? " tall" : ""}` },
     h("img", { src: isDoc ? p.page_urls[0] : p.url, alt: isDoc ? `Carousel, first slide: ${p.title}` : altOf(p), loading: "lazy" }),
     h("figcaption", { class: "soft" }, p.chosen ? h("span", { class: "chip ok" }, icon("check", 12), isDoc || media.length === 1 ? "On the post" : `On the post · ${p.order}`) : null,

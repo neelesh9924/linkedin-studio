@@ -1,4 +1,4 @@
-// Settings (Claude and who it is signed in as, publishing, posting times, ChatGPT, you in the preview, post style, appearance,
+// Settings (Claude and who it is signed in as, publishing, posting times, ChatGPT, Gemini, you in the preview, post style, appearance,
 // backup and restore, the health checks, recent runs, quitting) and the setup screen (the three folders: found on this PC, Browse…, or pasted, each login folder
 // with the account it is signed in to; Save checks them, writes config.local.toml and restarts).
 // Each panel has an address, #~settings-<id>: the jump links at the top use it, and it opens with that panel's heading
@@ -12,12 +12,12 @@ import { ALWAYS, styleSliders } from "./style.js";
 let box = null;
 let polling = 0;
 export const PANELS = [["claude", "Claude"], ["publishing", "Publishing"], ["posting", "Posting times"], ["chatgpt", "ChatGPT"],
-  ["profile", "You in the preview"], ["style", "Post style"], ["appearance", "Appearance"], ["backup", "Backup and restore"],
+  ["gemini", "Gemini"], ["profile", "You in the preview"], ["style", "Post style"], ["appearance", "Appearance"], ["backup", "Backup and restore"],
   ["health", "Health checks"],
   ["runs", "Recent runs"], ["app", "The app"]];
 const CHECKS = { check_config: "Connections", selftest: "Full self-test" };
 const running = {};       // check -> running at the last draw, so its end is said once
-const typed = {};         // a box's words not yet saved (name, headline, codexHome, style, posting), kept through redraws
+const typed = {};         // a box's words not yet saved (name, headline, codexHome, agy, style, posting), kept through redraws
 const PHOTO_PX = 256;     // the photo is made this size here, before it is sent
 
 export async function render(container, { page, sub } = {}) {
@@ -60,8 +60,8 @@ const OUTCOME = { ok: ["Done", "ok"], unparsed: ["Unreadable reply", "warn"], er
 
 let last = "";
 async function settings(quiet = false) {
-  const [data, codex, me, look, times] = await Promise.all([api("/api/settings"), api("/api/codex"), api("/api/profile"),
-    api("/api/style"), api("/api/posting")]);
+  const [data, codex, agy, me, look, times] = await Promise.all([api("/api/settings"), api("/api/codex"), api("/api/gemini"),
+    api("/api/profile"), api("/api/style"), api("/api/posting")]);
   if (data.error || state.page !== "settings") return;
   for (const [name, title] of Object.entries(CHECKS)) {        // a check that was running has ended: say how
     const check = data.checks[name];
@@ -70,7 +70,7 @@ async function settings(quiet = false) {
     }
     running[name] = check.running;
   }
-  const key = JSON.stringify([data, codex, me, look, times]);
+  const key = JSON.stringify([data, codex, agy, me, look, times]);
   if (quiet && key === last) return;
   last = key;
   const on = box.contains(document.activeElement) ? document.activeElement.dataset.keep : null;
@@ -132,6 +132,7 @@ async function settings(quiet = false) {
       apifyForm(data)),
     postingSection(times),
     chatgpt(codex),
+    geminiCard(agy),
     profileSection(me),
     styleSection(look),
     section("appearance", "moon", "Appearance", "Match Windows follows its light or dark setting.", theme),
@@ -726,6 +727,94 @@ function chatgpt(c) {
       h("span", { class: "field-hint" }, "No default: Codex’s own .codex folder may be another account. Name the folder you signed in with; Sign in signs Codex in there.")),
     out,
     h("div", { class: "form-foot" }, save, waiting ? stop : c.ok || !c.home ? null : signIn));
+}
+
+// Gemini draws beside ChatGPT (the owner's word, 3 Dec 2026), through agy signed in to their Google plan. Where agy is
+// is found by itself (the owner's word, 18 Nov 2026): the whole path in its box, "Found by itself" beside its name while
+// the box holds what was found ("Not found" while it is empty with nothing found), and Find it once the box is emptied;
+// saved as found, it stays the studio's to find. Who is signed in and the allowance are read in the background (agy takes
+// a few seconds to say): "Checking…" meanwhile.
+const LIMITS = { weekly: "This week’s allowance", "5h": "The five-hour allowance" };
+
+function geminiCard(g) {
+  const input = h("input", { class: "input path", id: "gemini-path", value: typed.agy ?? (g.named || (g.found ? g.path : "")),
+    placeholder: "C:\\Users\\you\\AppData\\Local\\agy\\bin\\agy.exe", "data-keep": "agy-path" });
+  const chip = h("span", { class: "chip", "data-found": "gemini", hidden: true });
+  const find = h("button", { class: "btn small", type: "button", "data-find": "gemini", "data-keep": "agy-find", hidden: true },
+    icon("search", 14), h("span", null, "Find it"));
+  const asFound = () => !g.named && g.found && input.value.trim() === g.path;
+  const draw = () => {
+    const missing = !g.named && !g.found && !input.value.trim();
+    chip.hidden = !asFound() && !missing;
+    chip.className = `chip ${asFound() ? "ok" : "bad"}`;
+    chip.textContent = asFound() ? "Found by itself" : "Not found";
+    find.hidden = input.value.trim() !== "";
+  };
+  input.addEventListener("input", () => {
+    typed.agy = input.value;
+    draw();
+  });
+  draw();
+  const out = h("div", { class: "results" });
+  find.addEventListener("click", () => whileBusy(find, async () => {
+    const reply = await post("/api/gemini/path", { path: "" });   // set aside the path named: the studio's to find again
+    delete typed.agy;
+    if (reply.error) return void announce(reply.error, { urgent: true });
+    await settings(true);
+    const found = box.querySelector("#gemini-path");
+    announce(found && found.value ? `Found by itself: ${found.value}` : "Not found by itself: give its path.", { urgent: !(found && found.value) });
+    focusFirst(found);
+  }));
+  const save = h("button", { class: "btn small", type: "button", "data-keep": "agy-save" }, "Save");
+  save.addEventListener("click", () => whileBusy(save, async () => {
+    const reply = await post("/api/gemini/path", { path: asFound() ? "" : input.value });
+    if (!reply.error) delete typed.agy;
+    put(out, note(reply.error ? "bad" : "ok", reply.error || "Saved. Gemini draws with this agy from now on."));
+    announce(reply.error || "Saved.", { urgent: !!reply.error });
+    if (!reply.error) await settings(true);
+  }));
+  const waiting = g.login && g.login.state === "waiting";
+  const signIn = h("button", { class: "btn small", type: "button", "data-keep": "agy-signin",
+    title: "Opens agy in a window of its own: sign in to Google there, then close it." }, "Sign in");
+  signIn.addEventListener("click", () => whileBusy(signIn, async () => {
+    const reply = await post("/api/gemini/login", {});
+    if (reply.error) {
+      put(out, note("bad", reply.error));
+      return announce(reply.error, { urgent: true });
+    }
+    announce("A Gemini window opened: sign in to Google there, then close it.");
+    await settings(true);
+    focusFirst(box.querySelector('[data-keep="agy-stop"]'));
+  }));
+  const stop = h("button", { class: "btn small", type: "button", "data-keep": "agy-stop" }, "Stop waiting");
+  stop.addEventListener("click", () => whileBusy(stop, async () => {
+    await post("/api/gemini/stop", {});
+    await settings(true);
+  }));
+  const check = h("button", { class: "btn small", type: "button", "data-keep": "agy-check",
+    title: "Asks agy whether it is signed in and what is left of the allowance. Makes no picture." }, icon("refresh", 14), h("span", null, "Check the sign-in"));
+  check.addEventListener("click", () => whileBusy(check, async () => {
+    const card = await post("/api/gemini/check", {});
+    announce(card.ok ? "Gemini is signed in." : card.error || "Gemini can’t draw just now.", { urgent: !card.ok });
+    await settings(true);
+  }));
+  const status = waiting
+    ? note("soft", "Waiting for you to sign in to Google in the agy window that opened…", "Sign in there (it may open your browser), then close that window: the studio reads the sign-in then.")
+    : g.checking && !g.signedIn && !g.error ? note("soft", "Checking…")
+      : g.ok ? note("ok", "agy is signed in to your Google plan: Gemini draws beside ChatGPT.")
+        : note("warn", g.error || "Not set up.", g.login && g.login.state === "failed" ? g.login.error : null);
+  if (waiting || g.checking) watchHealth();   // the card follows the sign-in, and the reading, as they happen
+  return section("gemini", "image", "Gemini", "Gemini draws beside ChatGPT, through Google’s Antigravity CLI (agy) signed in to your Google plan: when both can, both draw and you pick one in the chat (ChatGPT’s when you don’t pick within 3 minutes); when one can’t, the other draws alone. Each picture spends that plan’s allowance.",
+    status,
+    facts(g.found ? ["agy", g.path] : null,
+      ...(g.limits || []).map((limit) => [LIMITS[limit.window] || limit.name, `${Math.round(limit.left * 100)}% left${limit.renews ? `, renews ${limit.renews}` : ""}`]),
+      ["Pictures today", `${g.today || 0} made; a picture both draw counts once toward the ${g.per_request || 0} a request`]),
+    h("div", { class: "field" },
+      h("span", { class: "field-head" }, h("label", { class: "field-label", for: "gemini-path" }, "agy (Google’s Antigravity CLI)"), chip),
+      h("span", { class: "found-row" }, input, find),
+      h("span", { class: "field-hint" }, "Found by itself on PATH, or where its installer puts it (AppData\\Local\\agy\\bin\\agy.exe).")),
+    out,
+    h("div", { class: "form-foot" }, check, save, waiting ? stop : g.signedIn || !g.found ? null : signIn));
 }
 
 function health(name, title, blurb, check) {

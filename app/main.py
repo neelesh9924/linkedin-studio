@@ -21,11 +21,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from fastapi import FastAPI, Request
+from fastapi import Body, FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import codex, flows, images, mcp, posting, privacy, rank, render
+from . import codex, flows, gemini, images, mcp, posting, privacy, rank, render
 from .claude_runner import ClaudeRunner
 from .config import DATA_DIR, HOST, Config, path_problems
 from .db import DB, loads
@@ -161,7 +161,9 @@ class Studio:
                "source": params.get("source"), "news": bool(params.get("news")),
                "acked": bool(row["acked"]), "error": row["error"] or "",
                "raw": row["raw_text"] if row["status"] == "unparsed" else "",
-               "finished": row["finished_at"], "href": self.job_href(kind, params)}
+               "finished": row["finished_at"], "href": self.job_href(kind, params),
+               # ChatGPT's and Gemini's pictures waiting side by side for the owner's pick (gemini.side_by_side)
+               "picks": gemini.waiting(row["id"]) if running else []}
         out["summary"] = self.job_summary(out)
         return out
 
@@ -221,6 +223,7 @@ def create_app(cfg: Config, token: str, *, db_path: Path | None = None, runner: 
         jobs.shutdown()          # cancels the running Claude job and kills its process tree
         health.stop_all()
         codex.chatgpt_stop_sign_in()
+        codex.gemini_stop_sign_in()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -346,6 +349,26 @@ def create_app(cfg: Config, token: str, *, db_path: Path | None = None, runner: 
             return JSONResponse({"error": "That slide is not here."}, status_code=404)
         return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=31536000, immutable",
                                                                    "X-Content-Type-Options": "nosniff"})
+
+    # ---- ChatGPT's and Gemini's pictures side by side: the owner picks one (gemini.side_by_side) ----------------
+    @app.get("/api/pick/{pick_id}/{by}")
+    def pick_picture(pick_id: str, by: str):
+        """One of two pictures waiting for the owner's pick, as the studio fitted it (a PNG), never kept by the browser."""
+        path = gemini.picture(pick_id, by)
+        try:
+            body = path.read_bytes() if path is not None else None
+        except OSError:
+            body = None
+        if body is None:
+            return JSONResponse({"error": "That picture is not here."}, status_code=404)
+        return Response(body, media_type="image/png", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                                                                "Content-Security-Policy": "sandbox; default-src 'none'"})
+
+    @app.post("/api/pick")
+    def pick_choose(data: dict = Body(default={})):
+        """The owner's pick: the run waiting for it goes on with that picture."""
+        said = gemini.choose(data.get("id"), data.get("by"))
+        return JSONResponse({"error": said}, status_code=409) if said else {"ok": True}
 
     # ---- the studio's tools, for Claude ----------------------------------------------
     @app.post("/mcp")

@@ -30,6 +30,8 @@ class Config:
     # ChatGPT's pictures (codex.py). codex_home has no default: empty = pictures off.
     codex_home: str = ""
     codex_bin: str = ""
+    # Gemini's pictures, beside ChatGPT's (gemini.py): agy, Google's Antigravity CLI. Empty = found by itself.
+    gemini_bin: str = ""
     images_per_request: int = 4
     model: str = "sonnet"
     max_turns: int = 12
@@ -83,6 +85,7 @@ def load_config(path: Path | None = None) -> Config:
             browser_path=str(raw.get("browser_path", "")),
             codex_home=str(raw.get("codex_home", "")),
             codex_bin=str(raw.get("codex_bin", "")),
+            gemini_bin=str(raw.get("gemini_bin", "")),
             images_per_request=int(raw.get("images_per_request", 4)),
             model=str(raw.get("model", "sonnet")),
             max_turns=int(raw.get("max_turns", 12)),

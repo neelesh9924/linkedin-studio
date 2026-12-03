@@ -5,9 +5,9 @@ the running request's one post; the request's token (a bearer token made for tha
 /mcp knows which.
 - set_post_text replaces the post's text (and first comment), keeping a version each time, so the
   owner can go back. Only a draft can change.
-- make_image has ChatGPT make an illustration for the post (codex.make_picture adds the studio's rules
-  and fits it to LinkedIn's size), at most images_per_request in one request; the owner chooses whether
-  it goes out with the post.
+- make_image has ChatGPT and Gemini make an illustration for the post side by side, the owner picking one in the chat,
+  or the one that can (codex.make_picture adds the studio's rules and fits it to LinkedIn's size; gemini.side_by_side),
+  at most images_per_request in one request; the owner chooses whether it goes out with the post.
 - make_carousel draws a carousel from slides Claude writes (carousel.py: a PDF LinkedIn shows as a swipeable
   document, the words drawn as text), at most CAROUSELS_PER_REQUEST in one request; the owner chooses too.
 - record_audit keeps an audit's findings on the post, where the editor shows them beside the text.
@@ -16,10 +16,11 @@ the running request's one post; the request's token (a bearer token made for tha
 """
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from typing import Any
 
-from . import bold, carousel, codex, images, rank, versions
+from . import bold, carousel, codex, gemini, images, rank, versions
 from .claude_runner import untrusted
 from .config import Config
 from .db import DB, dumps, utcnow
@@ -33,8 +34,8 @@ _TEXT = {"type": "string"}
 _LIST = {"type": "array", "items": _TEXT}
 _LINES = {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": False, "required": ["who", "text"],
                                                     "properties": {"who": _TEXT, "text": _TEXT}}}
-_ART = {"type": "string", "description": "What ChatGPT draws here as a sticker: one character or one object, in a few "
-                                         "words (\"a calm robot holding a checklist\")."}
+_ART = {"type": "string", "description": "What ChatGPT or Gemini draws here as a sticker: one character or one object, "
+                                         "in a few words (\"a calm robot holding a checklist\")."}
 SIDE = {"type": "object", "additionalProperties": False, "required": ["label"], "properties": {
     "label": _TEXT, "items": {**_LIST, "maxItems": 6}, "code": _TEXT, "chat": _LINES, "tree": _TEXT, "note": _TEXT,
     "art": _ART}}
@@ -72,8 +73,10 @@ TOOLS = {
                                       "description": "What is missing or assumed, for the owner (blanks to fill, …)."}}},
     },
     "make_image": {
-        "description": ("Have ChatGPT make an illustration for this post. Only when the owner asks for a picture. It takes "
-                        "about two minutes and spends the owner's ChatGPT allowance; only a few are allowed in one request. "
+        "description": ("Have ChatGPT or Gemini make an illustration for this post. Only when the owner asks for a picture. "
+                        "When both can, both draw it at once and the owner picks one in the chat (ChatGPT's when they "
+                        "don't pick within a few minutes), so a call may take five minutes; when one can't, the other "
+                        "draws. It spends the owner's allowance; only a few are allowed in one request. "
                         "Describe it fully: the subject, the style, the colours, the mood. An illustration, never a photo or "
                         "anything that claims to be one; no text-heavy images (a word or two at most); no real people's faces. "
                         "The studio fits it to LinkedIn's size (landscape 1200 x 627, or square 1080 x 1080). The owner "
@@ -101,10 +104,10 @@ TOOLS = {
                         "the right); stat (one figure, big, and what it means); sheet (the 3 to 5 lines worth saving); end "
                         "(the post's closing question: a carousel's last slide). In any text: `code`, ==marked words== and "
                         "~~struck words~~. "
-                        "Art: a cover, stat, code or grid slide, or a versus side, may carry art: what ChatGPT draws there "
-                        "as a sticker, one character or one object (\"a stressed developer at a laptop\"). At most "
-                        f"{carousel.MAX_ART}; each takes about a minute and spends one of the owner's ChatGPT pictures, so "
-                        "leave it out where it adds nothing. "
+                        "Art: a cover, stat, code or grid slide, or a versus side, may carry art: what ChatGPT or Gemini "
+                        "draws there as a sticker, one character or one object (\"a stressed developer at a laptop\"). At "
+                        f"most {carousel.MAX_ART}; each takes a minute or two (when both can draw, the owner picks each "
+                        "piece in the chat) and spends one of the owner's pictures, so leave it out where it adds nothing. "
                         "The owner sees it under your reply and chooses whether it goes out with the post: a carousel goes "
                         "out alone, in place of any pictures; a card goes out as a picture."),
         "inputSchema": {"type": "object", "additionalProperties": False, "required": ["title", "slides"],
@@ -208,27 +211,29 @@ def _set_post_text(studio: Studio, run: Run, args: dict) -> str:
 def _make_image(studio: Studio, run: Run, args: dict) -> str:
     post = _post(studio, run)
     if run.images_left <= 0:
-        raise ToolError("No more pictures from ChatGPT in this request: say so, and offer the ones already made.")
+        raise ToolError("No more pictures in this request: say so, and offer the ones already made.")
     prompt = " ".join(_text(args.get("prompt")).split())
     if len(prompt) < 12:
         raise ToolError("Describe the illustration fully: the subject, the style, the colours, the mood.")
     shape = args.get("shape") if args.get("shape") in codex.SHAPES else "landscape"
     run.images_left -= 1
-    run.note("ChatGPT is making a picture", "about two minutes")
+    run.note("Drawing a picture" + (" (ChatGPT and Gemini, side by side)" if codex.chatgpt_ready() and codex.gemini_ready()
+                                    else ""), "about two minutes")
     try:
-        data, w, h, mime = codex.make_picture(prompt, shape, run.cancel)
+        data, w, h, mime, by, said = codex.make_picture(prompt, shape, run.cancel, owner=run.job_id)
     except codex.CodexError as exc:
-        raise ToolError(f"No picture: {exc}") from None
+        raise ToolError(str(exc) if str(exc).startswith("No picture") else f"No picture: {exc}") from None
+    name = gemini.NAMES[by]
     try:
-        image_id = images.save(studio.db, post["id"], data, mime=mime, source="chatgpt", prompt=prompt, shape=shape,
+        image_id = images.save(studio.db, post["id"], data, mime=mime, source=by, prompt=prompt, shape=shape,
                                width=w, height=h, job_id=run.job_id)
     except (OSError, images.ImageError) as exc:
-        raise ToolError(f"ChatGPT made the picture, but it could not be kept: {exc}") from None
+        raise ToolError(f"{name} made the picture, but it could not be kept: {exc}") from None
     run.images.append(image_id)
-    run.note("ChatGPT made a picture", f"{w} × {h}")
+    run.note(f"{name} made a picture", f"{w} × {h}")
     left = f"{run.images_left} more allowed in this request." if run.images_left else "No more are allowed in this request."
-    return (f"Made picture {image_id} ({w} × {h}). The owner sees it under your reply and chooses whether it goes out "
-            f"with the post. {left}")
+    return (f"Made picture {image_id} ({w} × {h}), drawn by {name}. The owner sees it under your reply and chooses whether "
+            f"it goes out with the post. {left}" + (f" {said}" if said else ""))
 
 
 def _make_carousel(studio: Studio, run: Run, args: dict) -> str:
@@ -262,28 +267,32 @@ def _make_carousel(studio: Studio, run: Run, args: dict) -> str:
 
 
 def _draw_art(studio: Studio, run: Run, spec: dict) -> list[str]:
-    """The spec's art drawn by ChatGPT, each piece one of this request's pictures (run.images_left); a piece that can't
-    be drawn is left out of its slide, and what happened said."""
+    """The spec's art drawn by ChatGPT or Gemini (side by side for the owner to pick, each piece at once), each piece one
+    of this request's pictures (run.images_left); a piece that can't be drawn is left out of its slide, and what happened
+    said."""
     wanted = carousel.art_subjects(spec)
     if not wanted:
         return []
-    if not codex.chatgpt_ready():
+    if not codex.pictures_ready():
         carousel.drop_art(spec)
-        return ["left out: ChatGPT isn't set up for pictures (Settings › ChatGPT)"]
-    said: list[str] = []
+        return ["left out: neither ChatGPT nor Gemini is set up for pictures (Settings › ChatGPT, Settings › Gemini)"]
+    drew = {name: 0 for name in gemini.NAMES}
+    lock = threading.Lock()
 
     def make_art(subject: str) -> bytes:
-        if run.images_left <= 0:
-            raise ToolError("no more ChatGPT pictures in this request")
-        run.images_left -= 1
-        run.note("ChatGPT is drawing the art", subject[:80])
-        data, _w, _h, _mime = codex.make_picture(carousel.art_prompt(subject), "square", run.cancel)
+        with lock:
+            if run.images_left <= 0:
+                raise ToolError("no more pictures in this request")
+            run.images_left -= 1
+        run.note("Drawing the art", subject[:80])
+        data, _w, _h, _mime, by, _said = codex.make_picture(carousel.art_prompt(subject), "square", run.cancel,
+                                                            owner=run.job_id, art=True)
+        with lock:
+            drew[by] += 1
         return data
 
     spec, missing = carousel.draw_art(spec, images.folder(studio.db), make_art)
-    drawn = len(wanted) - len(missing)
-    if drawn:
-        said.append(f"{drawn} piece{'s' if drawn != 1 else ''} drawn by ChatGPT")
+    said = [f"{n} piece{'s' if n != 1 else ''} drawn by {gemini.NAMES[by]}" for by, n in drew.items() if n]
     return said + missing
 
 

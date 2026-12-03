@@ -11,6 +11,8 @@
 // - A post that is not a draft is locked: the panel says so and what unlocks it, and its ideas work on a locked post.
 // - Copy on each of Claude's replies; ↑ in an empty box brings back the last message sent in this conversation.
 // - Its left edge sets its width: dragged, or with the arrow keys (the panel's width, below).
+// - When ChatGPT and Gemini have each drawn a picture (the owner's word, 3 Dec 2026), the two show side by side under the
+//   steps, to pick one: the run waits for the pick, and ChatGPT's is used when none comes in time.
 import { $, state, h, icon, api, post, put, plural, clockOf, announce, whileBusy, suggestion, drawIfChanged, onPoll, focusFirst,
   copyButton, recall, keep } from "./core.js";
 import { markdown } from "./md.js";
@@ -209,12 +211,14 @@ function usePicture(p, name = "") {
   return use;
 }
 
+const MADE_BY = { chatgpt: "ChatGPT", gemini: "Gemini" };
+
 function pictureEl(p) {
   const isDoc = p.kind === "carousel";
   return h("figure", { class: `msg-picture${isDoc ? " carousel" : ""}` },
     h("img", isDoc ? { src: p.page_urls[0], alt: `Carousel, first slide: ${p.title}`, width: 1080, height: 1350 }
       : { src: p.url, alt: p.prompt ? `Illustration: ${p.prompt.slice(0, 160)}` : "Illustration", width: p.width, height: p.height }),
-    h("div", { class: "form-foot" }, h("small", null, isDoc ? `Carousel · ${p.pages} slides · ${p.title}` : `${p.width} × ${p.height} · ChatGPT`),
+    h("div", { class: "form-foot" }, h("small", null, isDoc ? `Carousel · ${p.pages} slides · ${p.title}` : `${p.width} × ${p.height} · ${MADE_BY[p.source] || "ChatGPT"}`),
       usePicture(p)));
 }
 
@@ -375,7 +379,7 @@ function renderOffer() {
 
 // ---------- Claude's steps ----------
 
-const steps = { job: null, time: null, note: null, list: null };
+const steps = { job: null, time: null, note: null, list: null, picks: null };
 function renderActivity() {
   const job = jobHere();
   const box = $("activity");
@@ -389,8 +393,10 @@ function renderActivity() {
     steps.time = h("span", { class: "activity-time" });
     steps.note = h("div", { class: "activity-note" });
     steps.list = h("ol");
+    steps.picks = h("div", { class: "picks" });
+    picks.clear();
     put(box, h("div", { class: "activity" },
-      h("div", { class: "activity-head" }, h("i", { class: "pulse" }), job.doing, steps.time), steps.note, steps.list));
+      h("div", { class: "activity-head" }, h("i", { class: "pulse" }), job.doing, steps.time), steps.note, steps.list, steps.picks));
   }
   const time = job.status === "running" ? clockOf(job.seconds) : "";
   if (steps.time.textContent !== time) steps.time.textContent = time;
@@ -406,6 +412,67 @@ function renderActivity() {
     else if (li.dataset.key !== key) li.replaceWith(fresh());
   }
   while (steps.list.children.length > SHOWN) steps.list.firstElementChild.remove();
+  drawPicks(job);
+}
+
+// ---------- ChatGPT's and Gemini's pictures, side by side, to pick one ----------
+
+const picks = new Map();   // a pick's id -> { node, left, done }: drawn once; only its time left is put afresh at each poll
+
+function pickEl(pick) {
+  const id = `pick-${pick.id}`;
+  const what = pick.kind === "art" ? "sticker" : "picture";
+  const shown = { node: null, left: h("span", { class: "pick-left" }), done: h("p", { class: "pick-done", hidden: true }) };
+  const one = (by) => {
+    const name = pick.names[by];
+    const use = h("button", { class: "btn primary small", type: "button", "data-use": by }, `Use ${name}’s`);
+    use.addEventListener("click", () => choose(use, pick, by, shown));
+    return h("figure", { class: "pick-one", "data-by": by },
+      h("img", { src: `/api/pick/${encodeURIComponent(pick.id)}/${by}`, alt: `${name}’s ${what}${pick.words ? `: ${pick.words}` : ""}` }),
+      h("figcaption", null, name), use);
+  };
+  shown.node = h("section", { class: `pick ${pick.kind}`, "data-pick": pick.id, "aria-labelledby": id },
+    h("h3", { class: "pick-title", id }, `Pick a ${what}`),
+    h("p", { class: "pick-words" }, `ChatGPT and Gemini each drew one${pick.words ? ` of “${pick.words}”` : ""}. `, shown.left),
+    h("div", { class: "pick-pair" }, pick.choices.map(one)), shown.done);
+  return shown;
+}
+
+async function choose(button, pick, by, shown) {
+  const reply = await whileBusy(button, () => post("/api/pick", { id: pick.id, by }));
+  if (reply.error) return void announce(reply.error, { urgent: true });
+  const words = `Using ${pick.names[by]}’s ${pick.kind === "art" ? "sticker" : "picture"}.`;
+  for (const other of shown.node.querySelectorAll("[data-use]")) other.hidden = true;
+  shown.node.querySelector(`[data-by="${by}"]`).classList.add("chosen");
+  shown.done.textContent = words;
+  shown.done.hidden = false;
+  shown.left.textContent = "";
+  $("askText").focus();   // the buttons are gone: the focus waits in the chat box, as after Stop
+  announce(words);
+}
+
+// The picks waiting in this run: each drawn once and kept (so a button keeps the focus through the polls), its time left
+// put afresh; one picked or run out goes. A new one is said aloud once.
+function drawPicks(job) {
+  const now = new Set((job.picks || []).map((p) => p.id));
+  for (const [id, shown] of picks) {
+    if (!now.has(id)) {
+      shown.node.remove();
+      picks.delete(id);
+    }
+  }
+  for (const pick of job.picks || []) {
+    let shown = picks.get(pick.id);
+    if (!shown) {
+      shown = pickEl(pick);
+      picks.set(pick.id, shown);
+      steps.picks.append(shown.node);
+      announce(`ChatGPT and Gemini each drew a ${pick.kind === "art" ? "sticker" : "picture"}: pick one in the chat, or ChatGPT’s is used in ${clockOf(pick.left)}.`);
+    }
+    if (!shown.done.hidden) continue;
+    const words = `ChatGPT’s is used in ${clockOf(pick.left)} if you don’t pick.`;
+    if (shown.left.textContent !== words) shown.left.textContent = words;
+  }
 }
 
 // ---------- the box ----------

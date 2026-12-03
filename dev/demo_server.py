@@ -1,8 +1,8 @@
 """LinkedIn Studio with stand-ins, for working on the page and for the browser checks.
 
-    .venv\\Scripts\\python dev\\demo_server.py [--port 8791] [--folder <dir>] [--empty] [--db <studio.db>]
+    .venv\\Scripts\\python dev\\demo_server.py [--port 8791] [--folder <dir>] [--empty] [--db <studio.db>] [--pictures]
 
-Nothing real is touched: no Claude run, no Publora call, no ChatGPT, no news from the web (Hot topics shows made-up
+Nothing real is touched: no Claude run, no Publora call, no ChatGPT or Gemini, no news from the web (Hot topics shows made-up
 items), no Apify (Settings' key is asked of a stand-in that takes DEMO_APIFY_KEY). Everything lives in a folder of
 its own (a temporary one unless --folder names one): the database, a made-up Story Bank and voice
 profile (dev/demo/), a stand-in Claude login folder. Every job "finishes" after a few seconds with
@@ -11,12 +11,18 @@ canned output; a post's chat really calls the studio's own tools (set_post_text,
 time, and the light check (app/status_check.py) then finds it published, with a made-up LinkedIn link. Without --empty it starts with demo posts in every state and an
 interview. --db opens a copy of a real database instead (for checking that it opens as it is).
 Type FAIL-ME or UNPARSED-ME into a tool to see the two failure cards.
+Gemini's pictures are a stand-in agy (tests/fake_agy.py, drawing in <folder>/agy-home: the real agy and ~/.gemini are never
+used), signed out; --pictures signs it in and gives ChatGPT a stand-in too (tests/fake_codex.py, signed in in
+<folder>/codex-home), so a post's chat asked for a picture shows the two side by side to pick from.
 
 It prints one JSON line with the sign-in link, then serves until stopped.
 """
 from __future__ import annotations
 
+import base64
+import dataclasses
 import json
+import os
 import re
 import shutil
 import sys
@@ -33,7 +39,7 @@ sys.path.insert(0, str(ROOT))
 
 import uvicorn  # noqa: E402
 
-from app import api_pages, apify_key, hot, paths, versions  # noqa: E402
+from app import api_pages, apify_key, codex, gemini, hot, paths, versions  # noqa: E402
 from app.claude_runner import RunResult  # noqa: E402
 from app.config import Config  # noqa: E402
 from app.db import DB, dumps, utcnow  # noqa: E402
@@ -139,7 +145,7 @@ def call_tool(mcp: dict, name: str, arguments: dict) -> bool:
     request = urllib.request.Request(mcp["url"], data=body, method="POST",
                                      headers={"Content-Type": "application/json", "Authorization": f"Bearer {mcp['token']}"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(request, timeout=30) as answer:
+    with opener.open(request, timeout=600) as answer:   # a picture waits for the owner's pick, minutes at most
         result = json.loads(answer.read())["result"]
     return not result.get("isError")
 
@@ -273,13 +279,14 @@ class ScriptedRunner:
             if "mcp__studio__set_post_text" not in req.policy.allow:
                 reply = "This post is locked, so it cannot take a new picture. New draft from this makes an editable copy."
             elif "mcp__studio__make_image" not in req.policy.allow:
-                reply = "ChatGPT's pictures are not set up in this studio yet (Settings › ChatGPT), so I made none."
+                reply = ("Neither ChatGPT's nor Gemini's pictures are set up in this studio yet (Settings › ChatGPT, "
+                         "Settings › Gemini), so I made none.")
             else:
-                say("Asking ChatGPT for a picture")
+                say("Asking for a picture")
                 made = call_tool(req.mcp, "make_image", {"prompt": "A calm desk at night, a closed laptop and a cup of tea, in soft flat shapes", "shape": "landscape"})
-                reply = ("I asked ChatGPT for an illustration: a calm desk at night, a closed laptop and a cup of tea. It is under "
+                reply = ("I asked for an illustration: a calm desk at night, a closed laptop and a cup of tea. It is under "
                          "this reply, and Add to the post puts it on the post." if made
-                         else "ChatGPT made no picture this time, so nothing changed on the post.")
+                         else "No picture came this time, so nothing changed on the post.")
             return RunResult(outcome="ok", text=reply, clean_text=reply, num_turns=4, usage=usage, skill_invoked=True)
         if "audit" in lower:
             say("Saving the audit")
@@ -439,6 +446,15 @@ def seed(db: DB) -> None:
     db.run("INSERT INTO messages (conversation_id, role, text, created_at) VALUES (?,?,?,?)", (conv, "assistant", INTERVIEW[0], stamp))
 
 
+def sign_in_codex(home: Path) -> None:
+    """The stand-in Codex signed in to a made-up ChatGPT account in its home, as `codex login` leaves it."""
+    part = lambda value: base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")  # noqa: E731
+    claims = {"email": "you@example.com", "https://api.openai.com/auth": {"chatgpt_plan_type": "go"}}
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "auth.json").write_text(json.dumps({"auth_mode": "chatgpt", "tokens": {
+        "id_token": f"{part({'alg': 'none'})}.{part(claims)}.c2ln"}}), encoding="utf-8")
+
+
 def main() -> None:
     args = sys.argv[1:]
     port = int(args[args.index("--port") + 1]) if "--port" in args else 8791
@@ -483,6 +499,19 @@ def main() -> None:
     app = create_app(cfg, "demo", db_path=db_path, runner=ScriptedRunner(cfg.story_bank), publisher=publisher,
                      check_publora=True)   # the light check, on the stand-in: a post given a time goes out at it
     publisher.db = app.state.db   # the app's own, as in the real app: Approve, Schedule… and the rest move the page's poll
+    # Pictures: a stand-in agy always (never the real one), signed in with --pictures, and then a stand-in Codex too
+    tests = ROOT / "tests"
+    gemini.HOME = folder / "agy-home"
+    (folder / "agy-home" / "brain").mkdir(parents=True, exist_ok=True)
+    os.environ.update({"FAKE_AGY_HOME": str(folder / "agy-home"), "FAKE_AGY_LOG": str(folder / "agy-calls.jsonl"),
+                       "FAKE_CODEX_LOG": str(folder / "codex-calls.jsonl")})
+    pictures = "--pictures" in args
+    if pictures:
+        (folder / "agy-home" / "signed-in").write_text("yes", encoding="utf-8")
+        sign_in_codex(folder / "codex-home")
+    codex.configure(dataclasses.replace(cfg, codex_home=str(folder / "codex-home") if pictures else ""), db_path.parent,
+                    prefix=[sys.executable, str(tests / "fake_codex.py")] if pictures else None,
+                    agy=[sys.executable, str(tests / "fake_agy.py")])
     print(json.dumps({"url": f"http://127.0.0.1:{port}/auth?token=demo", "folder": str(folder), "started": db.started}), flush=True)
     uvicorn.run(app, host="127.0.0.1", port=port, log_config=None, access_log=False)
 

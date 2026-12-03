@@ -36,6 +36,7 @@ import hashlib
 import html
 import re
 import tempfile
+import threading
 from pathlib import Path
 
 from . import images, profile
@@ -201,7 +202,7 @@ def check(spec: dict) -> dict:
         clean.append(s)
     spec = {"title": title[:200], "look": look, "tint": tint, "format": form, "slides": clean}
     if len(_arts(spec)) > MAX_ART:
-        raise CarouselError(f"At most {MAX_ART} pieces of art in one {form}: each is a ChatGPT picture.")
+        raise CarouselError(f"At most {MAX_ART} pieces of art in one {form}: each is a picture ChatGPT or Gemini draws.")
     return spec
 
 
@@ -228,7 +229,7 @@ def art_subjects(spec: dict) -> list[str]:
 
 
 def drop_art(spec: dict) -> dict:
-    """The spec without the art it has not drawn yet (ChatGPT can't draw it here)."""
+    """The spec without the art it has not drawn yet (neither ChatGPT nor Gemini can draw it here)."""
     for holder, key in _arts(spec):
         if isinstance(holder[key], str):
             del holder[key]
@@ -261,25 +262,36 @@ def words_of(spec: dict) -> str:
 
 
 def art_prompt(subject: str) -> str:
-    """What ChatGPT is asked for one piece of slide art: the subject, as a sticker that sits on any look."""
+    """What ChatGPT or Gemini is asked for one piece of slide art: the subject, as a sticker that sits on any look."""
     return ("A small flat vector sticker illustration, like an emoji-style character: one subject, centered, bold simple "
             "shapes, clean thick outlines, a limited friendly palette, soft flat shading, on a fully transparent "
             f"background with nothing else in the frame and no text. The subject: {subject}")
 
 
 def draw_art(spec: dict, folder: Path, make_art) -> tuple[dict, list[str]]:
-    """Each piece of art not drawn yet, drawn with make_art(subject) -> PNG bytes and kept in `folder` as
-    art-<hash>.png (the same picture is kept once). (the spec naming the files, what went wrong): a piece that could not
-    be drawn is left out of its slide, and said why."""
+    """Each piece of art not drawn yet, drawn with make_art(subject) -> PNG bytes, every piece at once (so the owner
+    picks each between ChatGPT's and Gemini's at the same time), and kept in `folder` as art-<hash>.png (the same picture
+    is kept once). (the spec naming the files, what went wrong): a piece that could not be drawn is left out of its
+    slide, and said why."""
     said = []
-    for holder, key in _arts(spec):
-        subject = holder[key]
-        if isinstance(subject, dict):
-            continue
+    todo = [(holder, key) for holder, key in _arts(spec) if not isinstance(holder[key], dict)]
+    drawn: dict = {}
+
+    def draw(at: int, subject: str) -> None:
         try:
-            data = make_art(subject)
+            drawn[at] = make_art(subject)
         except Exception as exc:  # noqa: BLE001 - the carousel is still drawn, without this piece
-            said.append(f"no art for “{subject[:60]}”: {exc}")
+            drawn[at] = exc
+
+    pieces = [threading.Thread(target=draw, args=(at, holder[key]), daemon=True) for at, (holder, key) in enumerate(todo)]
+    for piece in pieces:
+        piece.start()
+    for piece in pieces:
+        piece.join()
+    for at, (holder, key) in enumerate(todo):
+        subject, data = holder[key], drawn.get(at)
+        if not isinstance(data, bytes):
+            said.append(f"no art for “{subject[:60]}”: {data}")
             del holder[key]
             continue
         name = f"art-{hashlib.sha256(data).hexdigest()[:24]}.png"

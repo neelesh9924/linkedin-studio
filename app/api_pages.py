@@ -498,6 +498,35 @@ def register(app: FastAPI, s: Studio) -> None:
             return fail(str(exc))
         return {"ok": True, "home": text}
 
+    # Settings › Gemini (codex.py, gemini.py): agy found by itself (or where config.local.toml names it), signed in, what is
+    # left of the plan's allowance; Sign in opens agy in a window of its own; Check reads it again.
+    @app.get("/api/gemini")
+    def gemini_card():
+        return codex.gemini_status()
+
+    @app.post("/api/gemini/check")
+    def gemini_check():
+        return codex.gemini_status(wait=True)
+
+    @app.post("/api/gemini/login")
+    def gemini_login():
+        said = codex.gemini_sign_in()
+        return fail(said, 409) if said else {"ok": True}
+
+    @app.post("/api/gemini/stop")
+    def gemini_stop():
+        codex.gemini_stop_sign_in()
+        return {"ok": True}
+
+    @app.post("/api/gemini/path")
+    def gemini_path(data: dict = Body(default={})):
+        text = str(data.get("path") or "").strip().strip('"').strip()
+        try:
+            codex.set_gemini_bin(text)
+        except codex.CodexError as exc:
+            return fail(str(exc))
+        return {"ok": True, "path": text}
+
     # Settings › Publishing's Publora plan: its three limits go into config.local.toml, and the studio restarts to use
     # them (they are read once, at start, by everything that schedules).
     @app.post("/api/settings/publora-plan")

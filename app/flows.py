@@ -254,10 +254,10 @@ def register(jobs: JobManager, db: DB, cfg: Config) -> None:
 
     def post_chat_tools(params: dict) -> tuple:
         # Only a draft's text and pictures can change: a locked post's run is offered none of those tools, so it spends no
-        # ChatGPT picture and no rewrite on a post it could not change. Auditing and reading a post still work.
+        # picture and no rewrite on a post it could not change. Auditing and reading a post still work.
         draft = (params.get("post") or {}).get("status") == "draft"
         tools = ["set_post_text", "record_audit", "set_rank"] if draft else ["record_audit", "set_rank"]
-        if draft and codex.chatgpt_ready():
+        if draft and codex.pictures_ready():   # ChatGPT or Gemini can draw
             tools.append("make_image")
         if draft and carousel.available():
             tools.append("make_carousel")

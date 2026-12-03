@@ -67,7 +67,7 @@ def own_home(tmp_path, monkeypatch):
     home = tmp_path / "home"
     sign_in(home / ".codex", "someone-else@example.com", "free")
     monkeypatch.setattr(Path, "home", lambda: home)
-    monkeypatch.setattr(codex, "_studio", {"codex": None, "local": None, "example": None})
+    monkeypatch.setattr(codex, "_studio", {"codex": None, "gemini": None, "local": None, "example": None})
     for name in ("CODEX_HOME", "FAKE_CODEX_MODE", "FAKE_CODEX_LOGIN"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("FAKE_CODEX_LOG", str(tmp_path / "codex.jsonl"))
@@ -86,8 +86,9 @@ def studio(cfg, tmp_path):
 @needs_browser
 def test_a_picture_is_made_the_tested_way_fitted_and_counted(studio, tmp_path, monkeypatch):
     sign_in(tmp_path / "codex-home")
-    data, width, height, mime = codex.make_picture(PROMPT, "landscape", threading.Event())
-    assert (width, height, mime) == (1200, 627, "image/png")
+    data, width, height, mime, by, said = codex.make_picture(PROMPT, "landscape", threading.Event())
+    assert (width, height, mime, by) == (1200, 627, "image/png", "chatgpt")
+    assert said.startswith("Gemini drew none (Gemini's program, agy"), "Gemini can't here (no agy): ChatGPT drew it alone"
     assert png_size(data) == (1200, 627), "fitted to LinkedIn's landscape size"
     made = calls(tmp_path)[-1]
     argv = made["argv"]
@@ -102,7 +103,7 @@ def test_a_picture_is_made_the_tested_way_fitted_and_counted(studio, tmp_path, m
     assert not Path(argv[4]).exists(), "its empty working folder is gone"
     assert codex.made_today(studio.cfg, tmp_path / "data") == 1
     monkeypatch.setenv("FAKE_CODEX_MODE", "three")
-    data, width, height, _ = codex.make_picture(PROMPT, "square", threading.Event())
+    data, width, height, _, _, _ = codex.make_picture(PROMPT, "square", threading.Event())
     assert (width, height) == png_size(data) == (1080, 1080)
     assert codex.made_today(studio.cfg, tmp_path / "data") == 4, "every picture spends the allowance, and is counted"
     assert sorted(p.name for p in (tmp_path / "data").iterdir()) == ["chatgpt.json", "chatgpt.log"], \
@@ -201,7 +202,7 @@ def test_what_stops_a_picture(studio, tmp_path, monkeypatch):
     began = time.monotonic()
     with pytest.raises(CodexError) as stopped:
         codex.make_picture(PROMPT, "landscape", cancel)
-    assert str(stopped.value) == "Stopped."
+    assert str(stopped.value) == "No picture: Stopped."
     assert time.monotonic() - began < 15, "a stop ends Codex at once"
     assert codex.made_today(studio.cfg, tmp_path / "data") == 0, "nothing was made, nothing is counted"
 

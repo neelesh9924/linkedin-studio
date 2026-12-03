@@ -50,5 +50,8 @@ timeout_seconds = 180
 codex_home = ''
 # The Codex CLI. Empty = found on PATH (npm's codex.cmd); the studio runs the codex.exe it starts.
 codex_bin = ''
-# Pictures ChatGPT may make in one request. 0 = pictures off.
+# Gemini's pictures, beside ChatGPT's: agy, Google's Antigravity CLI, signed in as your Google plan (Settings > Gemini >
+# Sign in). Empty = found by itself (on PATH, or where its installer puts it). No API key is ever used.
+gemini_bin = ''
+# Pictures ChatGPT and Gemini may make in one request (one both draw counts once). 0 = pictures off.
 images_per_request = 4

@@ -685,12 +685,13 @@ def register(app: FastAPI, s: Studio) -> None:
         said: list[str] = []
         try:
             spec = carousel.check(spec)
-            if carousel.art_subjects(spec):   # a new spec's art: ChatGPT draws it now, each piece one of its pictures
-                if codex.chatgpt_ready():
+            if carousel.art_subjects(spec):   # a new spec's art: drawn now, each piece one picture
+                if codex.pictures_ready():    # with no chat to pick in: ChatGPT draws it, Gemini when ChatGPT can't
                     spec, said = carousel.draw_art(spec, images.folder(db), lambda subject: codex.make_picture(
-                        carousel.art_prompt(subject), "square")[0])
+                        carousel.art_prompt(subject), "square", art=True)[0])
                 else:
-                    spec, said = carousel.drop_art(spec), ["Its art was left out: ChatGPT isn't set up for pictures."]
+                    spec, said = carousel.drop_art(spec), ["Its art was left out: neither ChatGPT nor Gemini is set up for "
+                                                           "pictures."]
             made = carousel.make(db, post_id, spec, into=into)
         except carousel.CarouselError as exc:
             return fail(str(exc))
