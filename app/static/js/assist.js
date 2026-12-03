@@ -417,12 +417,12 @@ function renderActivity() {
 
 // ---------- ChatGPT's and Gemini's pictures, side by side, to pick one ----------
 
-const picks = new Map();   // a pick's id -> { node, left, done }: drawn once; only its time left is put afresh at each poll
+const picks = new Map();   // a pick's id -> { node, left, done }: drawn once, kept through the polls
 
 function pickEl(pick) {
   const id = `pick-${pick.id}`;
   const what = pick.kind === "art" ? "sticker" : "picture";
-  const shown = { node: null, left: h("span", { class: "pick-left" }), done: h("p", { class: "pick-done", hidden: true }) };
+  const shown = { node: null, left: h("span", { class: "pick-left" }, "Claude waits for your pick."), done: h("p", { class: "pick-done", hidden: true }) };
   const one = (by) => {
     const name = pick.names[by];
     const use = h("button", { class: "btn primary small", type: "button", "data-use": by }, `Use ${name}’s`);
@@ -467,11 +467,9 @@ function drawPicks(job) {
       shown = pickEl(pick);
       picks.set(pick.id, shown);
       steps.picks.append(shown.node);
-      announce(`ChatGPT and Gemini each drew a ${pick.kind === "art" ? "sticker" : "picture"}: pick one in the chat, or ChatGPT’s is used in ${clockOf(pick.left)}.`);
+      announce(`ChatGPT and Gemini each drew a ${pick.kind === "art" ? "sticker" : "picture"}: pick one in the chat: Claude waits for you.`);
     }
     if (!shown.done.hidden) continue;
-    const words = `ChatGPT’s is used in ${clockOf(pick.left)} if you don’t pick.`;
-    if (shown.left.textContent !== words) shown.left.textContent = words;
   }
 }
 

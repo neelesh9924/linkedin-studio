@@ -23,7 +23,7 @@ That studio fits one: drawn on a canvas in the PC's Chrome or Edge, headless, in
 
 Gemini draws beside ChatGPT (gemini.py, the shared module: the owner's word of 3 Dec 2026). make_picture draws each
 picture as gemini.side_by_side says: when both can, ChatGPT and Gemini draw at once and the owner picks one in the
-post's chat (ChatGPT's when no pick comes within gemini.PICK_WAIT); when one can't, the other draws alone. Both are
+post's chat (Claude waits for the pick, however long it takes); when one can't, the other draws alone. Both are
 counted (data/chatgpt.json: Gemini's beside ChatGPT's). gemini_ready, gemini_status, gemini_sign_in,
 gemini_stop_sign_in and set_gemini_bin are Settings › Gemini's; pictures_ready says whether either can draw.
 """
@@ -639,7 +639,7 @@ def set_gemini_bin(program: str) -> None:
 def make_picture(prompt: str, shape: str, cancel=None, owner=None, art: bool = False) -> tuple[bytes, int, int, str, str, str]:
     """One picture for a post, the studio's rules added to the prompt, fitted to LinkedIn's size, drawn as the owner's
     rule says (gemini.side_by_side): ChatGPT and Gemini at once and the owner picking one in the post's chat (`owner`, the
-    job the pick shows under; ChatGPT's when no pick comes in time), or the one that can, alone (with no `owner`, ChatGPT,
+    job the pick shows under; Claude waits for the pick), or the one that can, alone (with no `owner`, ChatGPT,
     and Gemini when ChatGPT can't). `art`: a carousel's sticker, drawn on a clear ground (Gemini's asked for a flat ground,
     made clear). `cancel`: a threading.Event-like object; set, it stops both at once. Every picture made is counted, the
     one not picked too, and one a Stop or the time limit cut off. Returns (its bytes, width, height, MIME type, who drew it,

@@ -121,7 +121,7 @@ def test_both_draw_and_the_owner_picks_in_the_chat(both, cfg, tmp_path):
     job = ask(client, post, "An illustration please")
     pick = picks_of(client, job)[0]
     assert (pick["choices"], pick["kind"], pick["names"]["gemini"]) == (["chatgpt", "gemini"], "picture", "Gemini")
-    assert pick["words"] == PROMPT and gemini.PICK_WAIT - 30 < pick["left"] <= gemini.PICK_WAIT
+    assert pick["words"] == PROMPT and "left" not in pick, "no clock: the pick waits for the owner"
     served = {}
     for by in ("chatgpt", "gemini"):
         r = client.get(f"/api/pick/{pick['id']}/{by}")
@@ -144,22 +144,6 @@ def test_both_draw_and_the_owner_picks_in_the_chat(both, cfg, tmp_path):
     assert "Aspect ratio: 16:9." in drawing["argv"][1] and PROMPT in drawing["argv"][1]
     assert "made for one LinkedIn post" in drawing["argv"][1], "the studio's own rules, as ChatGPT gets them"
     assert drawing["secrets"] == []
-
-
-@needs_browser
-def test_no_pick_in_time_uses_chatgpt_s(both, cfg, tmp_path, monkeypatch):
-    client, app, runner = both
-    monkeypatch.setattr(gemini, "PICK_WAIT", 2)
-    db = app.state.db
-    post = add_post(db)
-    out = {}
-    runner.script = lambda req: (out.update(answer=tool(client, req, "make_image", {"prompt": PROMPT})),
-                                 RunResult(outcome="ok", text="Made one.", clean_text="Made one."))[1]
-    wait_for(db, ask(client, post, "An illustration please"), 60)
-    said, failed = out["answer"]
-    assert not failed and "drawn by ChatGPT" in said and "No pick came within 2 seconds" in said
-    assert [p["source"] for p in client.get(f"/api/post/{post}").json()["pictures"]] == ["chatgpt"]
-    assert codex.made_today(cfg, tmp_path, "gemini") == 1
 
 
 @needs_browser

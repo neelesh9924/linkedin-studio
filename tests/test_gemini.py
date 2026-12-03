@@ -329,17 +329,39 @@ class SideBySideTest(unittest.TestCase):
         self.assertTrue(c0 < g1 and g0 < c1, "the two drew at the same time")
         self.assertEqual(seen["choices"], ["chatgpt", "gemini"])
         self.assertEqual((seen["words"], seen["kind"], seen["names"]["gemini"]), ("the top photo", "art", "Gemini"))
-        self.assertLessEqual(seen["left"], gemini.PICK_WAIT)
+        self.assertNotIn("left", seen, "no clock: the pick waits for the owner")
         self.assertEqual(seen["file"], self.tmp / "gemini.webp")
         self.assertIsNone(seen["refused"])
         self.assertEqual(gemini.waiting("run-1"), [], "nothing waits once picked")
 
-    def test_no_pick_in_time_uses_chatgpt_s(self):
-        with mock.patch.object(gemini, "PICK_WAIT", 1):
-            by, path, said = gemini.side_by_side(("", self.drawer("chatgpt", 0.1)), ("", self.drawer("gemini", 0.1)),
-                                                 owner="run-2")
-        self.assertEqual((by, path.name), ("chatgpt", "chatgpt.webp"))
-        self.assertIn("No pick came", said)
+    def test_the_pick_waits_for_the_owner_its_time_left_out_and_stop_ends_it(self):
+        # the owner's word, 4 Dec 2026: no timer picks for them; the pick waits, and only Stop ends it
+        cancel, out = threading.Event(), {}
+
+        def run():
+            try:
+                out["got"] = gemini.side_by_side(("", self.drawer("chatgpt", 0.1)), ("", self.drawer("gemini", 0.1)),
+                                                  owner="run-2", cancel=cancel)
+            except PictureError as exc:
+                out["error"] = str(exc)
+
+        held_from = gemini.held()
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        for _ in range(100):
+            if gemini.waiting("run-2"):
+                break
+            time.sleep(0.05)
+        time.sleep(1.5)
+        self.assertTrue(thread.is_alive(), "still waiting for the owner: nothing picked for them")
+        self.assertEqual(len(gemini.waiting("run-2")), 1)
+        self.assertGreater(gemini.held() - held_from, 1.0, "the wait is counted, to be left out of the run's limit")
+        cancel.set()
+        thread.join(5)
+        self.assertEqual(out, {"error": "No picture: Stopped."})
+        stopped_at = gemini.held()
+        time.sleep(0.3)
+        self.assertAlmostEqual(gemini.held(), stopped_at, places=2, msg="the clock stops once nothing waits")
         self.assertEqual(gemini.waiting("run-2"), [])
 
     def test_one_that_can_t_leaves_the_other_alone(self):
@@ -373,12 +395,15 @@ class SideBySideTest(unittest.TestCase):
     def test_a_pick_is_refused_once_over_or_for_no_one(self):
         self.assertIn("over", gemini.choose("no-such-pick", "gemini"))
         seen, thread = self.answer("run-5", "claude")
-        with mock.patch.object(gemini, "PICK_WAIT", 1):
-            by, _, _ = gemini.side_by_side(("", self.drawer("chatgpt", 0.1)), ("", self.drawer("gemini", 0.1)),
-                                           owner="run-5")
+        out = {}
+        runner = threading.Thread(target=lambda: out.update(by=gemini.side_by_side(
+            ("", self.drawer("chatgpt", 0.1)), ("", self.drawer("gemini", 0.1)), owner="run-5")[0]), daemon=True)
+        runner.start()
         thread.join(5)
         self.assertEqual(seen["refused"], "Pick ChatGPT's or Gemini's.")
-        self.assertEqual(by, "chatgpt")
+        self.assertIsNone(gemini.choose(seen["id"], "chatgpt"), "still waiting after a refused pick: the owner picks")
+        runner.join(5)
+        self.assertEqual(out["by"], "chatgpt")
         self.assertIn("over", gemini.choose(seen["id"], "gemini"))
         self.assertIsNone(gemini.picture(seen["id"], "gemini"))
 

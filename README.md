@@ -298,8 +298,8 @@ limits, `codex_home`) are explained there.
   people's faces. A picture goes out only if you put it on the post.
 - **Gemini's pictures, side by side.** When both can draw, ChatGPT and Gemini draw each picture at once (a carousel's
   art too, every piece at once), and the two show side by side under Claude's steps in the post's chat, with **Use
-  ChatGPT's** and **Use Gemini's** and the time left; Claude waits for your pick, and ChatGPT's is used when you don't
-  pick within 3 minutes. When one can't, the other draws alone. Both are counted (the one you didn't pick spent its
+  ChatGPT's** and **Use Gemini's** and Claude waits for your pick, however long it takes: nothing is ever picked for
+  you. When one can't, the other draws alone. Both are counted (the one you didn't pick spent its
   allowance too), and the picture is kept with who drew it. agy runs headless in an empty folder of its own, asked for
   exactly one picture; the picture is taken from that run's own folder in agy's home and that folder deleted, only that
   one. Every API key, token and credential is left out of agy's environment, so only your plan's sign-in is used and

@@ -68,8 +68,9 @@ username in them).
 - **Gemini draws beside ChatGPT** (the owner's word, 3 Dec 2026: "if both have limit they both reply with theirs i can
   chose bw them, or if codex limit goes away we can still have the gemini to have our back!"). `codex.make_picture` draws
   every picture as `gemini.side_by_side` says: both able, ChatGPT and Gemini draw at once and the owner picks one in the
-  post's chat (`gemini.pick`, shown with the run: `job_public`'s `picks`, `/api/pick/{id}/{by}`, `/api/pick`; no pick
-  within `gemini.PICK_WAIT`, 180 s, and ChatGPT's is used); one unable (not found, not signed in, its allowance used up,
+  post's chat (`gemini.pick`, shown with the run: `job_public`'s `picks`, `/api/pick/{id}/{by}`, `/api/pick`; it waits
+  for the pick however long it takes, the owner's word of 4 Dec 2026, the wait left out of the run's time limit,
+  `gemini.held()`, and Claude Code waits up to 6 hours for a tool, `claude_runner.MCP_ENV`); one unable (not found, not signed in, its allowance used up,
   busy), the other alone; with no chat to pick in (the carousel API's fresh spec), ChatGPT, and Gemini when ChatGPT
   can't. A card's or carousel's art is drawn every piece at once (`carousel.draw_art`), so its picks show together. Both
   pictures are counted (`data\chatgpt.json`: Gemini's beside ChatGPT's) and the picture kept with who drew it

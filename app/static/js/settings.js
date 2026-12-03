@@ -804,7 +804,7 @@ function geminiCard(g) {
       : g.ok ? note("ok", "agy is signed in to your Google plan: Gemini draws beside ChatGPT.")
         : note("warn", g.error || "Not set up.", g.login && g.login.state === "failed" ? g.login.error : null);
   if (waiting || g.checking) watchHealth();   // the card follows the sign-in, and the reading, as they happen
-  return section("gemini", "image", "Gemini", "Gemini draws beside ChatGPT, through Google’s Antigravity CLI (agy) signed in to your Google plan: when both can, both draw and you pick one in the chat (ChatGPT’s when you don’t pick within 3 minutes); when one can’t, the other draws alone. Each picture spends that plan’s allowance.",
+  return section("gemini", "image", "Gemini", "Gemini draws beside ChatGPT, through Google’s Antigravity CLI (agy) signed in to your Google plan: when both can, both draw and you pick one in the chat (Claude waits for your pick, however long it takes); when one can’t, the other draws alone. Each picture spends that plan’s allowance.",
     status,
     facts(g.found ? ["agy", g.path] : null,
       ...(g.limits || []).map((limit) => [LIMITS[limit.window] || limit.name, `${Math.round(limit.left * 100)}% left${limit.renews ? `, renews ${limit.renews}` : ""}`]),

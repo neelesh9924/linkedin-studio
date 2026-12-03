@@ -23,6 +23,7 @@ from typing import Any, Callable
 
 import psutil
 
+from . import gemini
 from .config import Config
 from .winjob import Job
 
@@ -42,7 +43,7 @@ BLOCKED_ENV = {
 }
 # A studio tool may take minutes (ChatGPT makes a picture in about two): one call may run ten, and is never moved to
 # the background, where a headless run would not wait for it.
-MCP_ENV = {"MCP_TOOL_TIMEOUT": "600000", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0"}
+MCP_ENV = {"MCP_TOOL_TIMEOUT": "21600000", "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0"}
 
 CREATE_NO_WINDOW = 0x08000000
 
@@ -284,7 +285,7 @@ class ClaudeRunner:
         cancel = cancel or threading.Event()
         progress = on_progress or (lambda _msg: None)
         timeout = timeout or req.timeout or self.cfg.timeout_seconds
-        started = time.monotonic()
+        started, held_from = time.monotonic(), gemini.held()
         result = RunResult(outcome="error")
         events: list[dict] = []
         stderr_chunks: list[str] = []
@@ -341,7 +342,7 @@ class ClaudeRunner:
                     result.outcome = "cancelled"
                     kill_tree(proc, job)
                     break
-                if time.monotonic() - started > timeout:
+                if time.monotonic() - started - (gemini.held() - held_from) > timeout:   # waiting for a pick: left out
                     result.outcome = "timeout"
                     kill_tree(proc, job)
                     break

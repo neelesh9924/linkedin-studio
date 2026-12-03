@@ -7,8 +7,8 @@ settings say agy is, its log, how it draws ChatGPT's picture, and the file it ma
 The owner's word, 3 Dec 2026: "can we side by side have gemini too, as we have chatgpt go account which have very less
 limit, and i have google/gemini pro account … if both have limit they both reply with theirs i can chose bw them, or if
 codex limit goes away we can still have the gemini to have our back!" So a picture is drawn as side_by_side says: when
-both can, ChatGPT and Gemini draw at once and the owner picks one in the studio, and ChatGPT's is used when no pick comes
-within PICK_WAIT; when one can't (not on this PC, not signed in, its allowance used up, busy), the other draws alone.
+both can, ChatGPT and Gemini draw at once and the owner picks one in the studio, and the studio waits for that pick however
+long it takes (their word, 4 Dec 2026: no timer picks for them); when one can't (not on this PC, not signed in, its allowance used up, busy), the other draws alone.
 
 How agy draws, as tried on the owner's PC on 3 Dec 2026 (agy 1.5.23):
 
@@ -50,7 +50,6 @@ ATTEMPTS = 3          # tries of a picture while Google is busy
 WAIT = 10             # seconds between them
 MAKE_TIMEOUT = 300    # seconds one picture may take, every try and the allowance's read included
 USAGE_TIMEOUT = 60    # seconds `agy usage` may take
-PICK_WAIT = 180       # seconds the owner has to pick ChatGPT's or Gemini's picture: then ChatGPT's is used
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 SHOW = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)   # the sign-in's window; tests keep it hidden
 NAMES = {"chatgpt": "ChatGPT", "gemini": "Gemini"}
@@ -538,41 +537,55 @@ class Gemini:
 class _Pick:
     """Two pictures waiting for the owner's pick: each the file the studio made of it, ready to show and keep."""
 
-    def __init__(self, owner, files, words, kind, wait):
+    def __init__(self, owner, files, words, kind):
         self.id = secrets.token_urlsafe(9)
         self.owner, self.files, self.words, self.kind = owner, dict(files), words, kind
-        self.deadline = time.monotonic() + wait
         self.chosen = None
         self.done = threading.Event()
 
 
 _picks = {}
 _picks_lock = threading.Lock()
+_held = {"total": 0.0, "since": None}   # the clock of the time spent waiting for picks: it runs only while one waits
 
 
-def pick(owner, files, words="", kind="picture", cancel=None, wait=None):
-    """Shows the owner two pictures side by side (waiting() lists them under `owner`, a studio's run) and waits for their
-    pick (choose()), at most `wait` seconds (PICK_WAIT) or until `cancel`: "chatgpt" or "gemini", or None."""
-    one = _Pick(owner, files, words, kind, PICK_WAIT if wait is None else wait)
+def held():
+    """Seconds spent so far waiting for the owner's picks, all told. A run's time limit leaves them out (its runner
+    takes held() as it starts and again as it checks the limit), so waiting for the owner never runs a request out of
+    time."""
     with _picks_lock:
+        since = _held["since"]
+        return _held["total"] + (time.monotonic() - since if since is not None else 0.0)
+
+
+def pick(owner, files, words="", kind="picture", cancel=None):
+    """Shows the owner two pictures side by side (waiting() lists them under `owner`, a studio's run) and waits for their
+    pick (choose()) however long it takes, never choosing for them (the owner's word, 4 Dec 2026: a
+    timer had picked while they were busy), or until `cancel`: "chatgpt" or "gemini", or None when stopped."""
+    one = _Pick(owner, files, words, kind)
+    with _picks_lock:
+        if _held["since"] is None:
+            _held["since"] = time.monotonic()
         _picks[one.id] = one
     try:
         while not one.done.wait(0.2):
-            if (cancel is not None and cancel.is_set()) or time.monotonic() >= one.deadline:
+            if cancel is not None and cancel.is_set():
                 break
         return one.chosen
     finally:
         with _picks_lock:
             _picks.pop(one.id, None)
+            if _held["since"] is not None and not any(not p.done.is_set() for p in _picks.values()):
+                _held["total"] += time.monotonic() - _held["since"]
+                _held["since"] = None
 
 
 def waiting(owner):
-    """The picks waiting under `owner`, as its page shows them: [{"id", "words", "kind" (picture or art), "left" (seconds
-    until ChatGPT's is used), "choices" (["chatgpt", "gemini"]), "names"}]."""
+    """The picks waiting under `owner`, as its page shows them: [{"id", "words", "kind" (picture or art), "choices"
+    (["chatgpt", "gemini"]), "names"}]."""
     with _picks_lock:
         found = [one for one in _picks.values() if one.owner == owner and not one.done.is_set()]
-    now = time.monotonic()
-    return [{"id": one.id, "words": one.words, "kind": one.kind, "left": max(0, int(one.deadline - now + 0.5)),
+    return [{"id": one.id, "words": one.words, "kind": one.kind,
              "choices": [name for name in NAMES if name in one.files], "names": NAMES} for one in found]
 
 
@@ -581,7 +594,7 @@ def choose(pick_id, by):
     with _picks_lock:
         one = _picks.get(pick_id) if isinstance(pick_id, str) else None
         if one is None or one.done.is_set():
-            return "That pick is over: the picture was chosen already, or the time to pick ran out."
+            return "That pick is over: the picture was chosen already, or the request was stopped."
         if by not in one.files:
             return "Pick ChatGPT's or Gemini's."
         one.chosen = by
@@ -600,7 +613,7 @@ def picture(pick_id, by):
 def side_by_side(chatgpt, gemini, owner=None, words="", kind="picture", cancel=None):
     """One picture, as the owner's rule says. `chatgpt` and `gemini` are each (why it can't draw now, "" when it can;
     draw(), which draws one and returns the file the studio made of it, or raises with why not, in words). Both able:
-    both draw at once and the owner picks one (pick(), under `owner`), ChatGPT's when no pick comes within PICK_WAIT;
+    both draw at once and the owner picks one (pick(), under `owner`), waited for however long it takes;
     with no `owner` to show a pick to, ChatGPT draws, and Gemini when ChatGPT can't. One able, or one failing: the
     other's, alone. Returns (who drew it, "chatgpt" or "gemini"; its file; what became of the other, in a sentence, or "").
     Raises PictureError, with each one's reason, when neither drew one."""
@@ -650,9 +663,7 @@ def side_by_side(chatgpt, gemini, owner=None, words="", kind="picture", cancel=N
         if chosen:
             other = "gemini" if chosen == "chatgpt" else "chatgpt"
             return chosen, made[chosen], f"The owner picked {NAMES[chosen]}'s over {NAMES[other]}'s."
-        span = (f"{PICK_WAIT // 60} minute{'s' if PICK_WAIT >= 120 else ''}" if PICK_WAIT >= 60 else
-                f"{PICK_WAIT} second{'s' if PICK_WAIT != 1 else ''}")
-        return "chatgpt", made["chatgpt"], f"No pick came within {span}, so ChatGPT's is used and Gemini's set aside."
+        raise PictureError("No picture: Stopped.")
     if made:
         by = next(iter(made))
         return by, made[by], other_said(by)
