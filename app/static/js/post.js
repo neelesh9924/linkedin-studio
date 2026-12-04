@@ -2,13 +2,14 @@
 // queue, which gives it the next free posting time, or Approve only, then Add to queue or Schedule… for a time of its
 // own; Take out of the queue while it waits; Post now… until it is at Publora; Check now once it is there, which asks
 // whether it went out; Open on LinkedIn and New draft from this once it is published); the gear (its title, its versions
-// to compare with now and go back to, its earlier chats, Cancel on Publora, New draft from this, Move to Trash…); the
-// Schedule… dialog (a time, then the final text, picture, time and first comment to confirm); and Post now…'s (the same
-// to confirm, for the soonest time).
+// to compare with now and go back to, its earlier chats, Cancel on Publora, New draft from this, Move to Trash…); its
+// right-click (the buttons above it, then the gear's New draft from this and Move to Trash…); the Schedule… dialog (a
+// time, then the final text, picture, time and first comment to confirm); and Post now…'s (the same to confirm, for the
+// soonest time).
 import { $, state, h, icon, api, post, put, number, plural, announce, whileBusy, focusFirst, drawIfChanged, showDialog,
   closeDialog, closeButton, setTitle, go, toast, onPoll, currentPost } from "./core.js";
-import { renderPost, saveNow, noticeBox, nextBlank, editorState } from "./editor.js";
-import { fly } from "../brand.js";
+import { renderPost, saveNow, noticeBox, nextBlank, editorState, stageActions } from "./editor.js";
+import { fly, menu } from "../brand.js";
 import { openNew } from "./sidebar.js";
 import { statusOf, tabOf, takeFocus } from "./posts.js";
 import { wordDiff } from "./wdiff.js";
@@ -180,7 +181,7 @@ async function checkNow() {
 }
 
 // New draft from this: a draft with its text, first comment and picture, opened at once (this post stays as it is).
-async function copyPost(p) {
+export async function copyPost(p) {
   const reply = await post(`/api/post/${p.id}/copy`, {});
   if (reply.error) return announce(reply.error, { urgent: true });
   if ($("dialog").open) closeDialog();
@@ -602,6 +603,24 @@ function confirmTrash(p) {
     h("div", { class: "dialog-foot" }, closeButton("Keep it"), yes));
 }
 
+// Move to Trash… from a right-click on a post's row: the gear's dialog, for the post as the studio has it now; one that
+// can't go to the Trash just now says why, as the gear does.
+export async function askTrash(id) {
+  const p = await api(`/api/post/${id}`);
+  if (p.error) return announce(p.error, { urgent: true });
+  if (!p.deletable) return toast(p.trash_why);
+  confirmTrash(p);
+}
+
+// The post's right-click (on it, as LinkedIn shows it): the buttons above it (editor.js stageActions), then its gear's New
+// draft from this and Move to Trash…, each the very code its button runs.
+function postOptions() {
+  const p = shown;
+  if (!p || p.id !== state.postId) return [];
+  return [...stageActions(), "-", { label: "New draft from this", run: () => copyPost(p) },
+    "-", p.deletable ? { label: "Move to Trash…", danger: true, run: () => confirmTrash(p) } : null];
+}
+
 // The list without that post, at once (the next poll agrees): its tab's, the post after it taking the focus (or the one
 // before it, when it was the last).
 function moveOn(id) {
@@ -623,6 +642,7 @@ export function forgetRefusal() {
 export function init() {
   $("postGear").prepend(icon("gear", 17));
   $("postGear").addEventListener("click", openGear);
+  menu($("postPage"), ".li-card", postOptions);
   onPoll(chipAfterPoll);
   // A refusal (Approve's blanks, say) goes as soon as the text changes.
   $("postPage").addEventListener("input", (event) => {

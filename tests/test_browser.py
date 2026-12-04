@@ -293,8 +293,8 @@ def test_hot_topics_lists_the_news_and_draft_writes_a_post_from_one(studio):
     page.wait_for_selector('#hotPage ol[aria-labelledby="hot-best"] .hot-row', timeout=60000)   # ranked by the stand-in
     page.wait_for_function("() => !document.querySelector('#hotPage .hot-rank.none')", timeout=60000)
     best = page.locator('#hotPage ol[aria-labelledby="hot-best"] .hot-row')
-    assert [best.nth(n).locator(".hot-rank b").inner_text() for n in range(best.count())] == ["9", "8", "7", "6", "5"]
-    assert "1 item, ranked 1 to 4" in page.locator("#hot-not-for-you summary").inner_text()      # Quokka 2, folded away
+    assert [best.nth(n).locator(".hot-rank b").inner_text() for n in range(best.count())] == ["9", "8", "7", "6"]
+    assert page.locator("#hot-tidied summary").inner_text() == "Tidied away: 2 items, not for you or past their days"   # Quokka 2 (3), the Django candidate (5, 9 days old)
     assert "[object" not in page.locator("#hotPage").inner_text()
     first = best.first
     title = "A test helper that fails the build on an N+1 query"
@@ -364,15 +364,15 @@ def test_the_search_finds_a_post_by_any_word_in_it_and_hot_topics_by_the_news(st
     page.wait_for_function("() => document.querySelectorAll('#hotPage .hot-row').length === 1")
     assert news.first.locator(".hot-title").inner_text() == "Kotlin coroutines cancel more than you think"
     assert page.locator("#hotFound").inner_text() == f"1 of {total} items" and news.first.locator(".hot-title mark.hit").count() == 1
-    page.locator("#hotSearch").fill("quokka")                          # Not for you: open, while it holds a match
-    page.wait_for_function("() => document.querySelector('#hot-not-for-you')?.open")
+    page.locator("#hotSearch").fill("quokka")                          # Tidied away: open, while it holds a match
+    page.wait_for_function("() => document.querySelector('#hot-tidied')?.open")
     assert news.count() == 1 and "Quokka" in news.first.inner_text()
     page.locator("#hotSearch").fill("zebra")
     page.wait_for_selector("#hotPage .hot-none")
     assert "Nothing matches “zebra”." in page.locator("#hotPage").inner_text()
     page.locator("#hotSearch").press("Escape")
     page.wait_for_function(f"() => document.querySelectorAll('#hotPage .hot-row').length === {total}")
-    assert page.locator("#hot-not-for-you").get_attribute("open") is None and page.locator("#hotFound").inner_text() == ""
+    assert page.locator("#hot-tidied").get_attribute("open") is None and page.locator("#hotFound").inner_text() == ""
     assert errors == []
 
 

@@ -1,16 +1,20 @@
 // Hot topics: the latest news in the owner's niche (app/hot.py), ranked for them, each item one press from a draft.
 // One list, best for you first: each item's rank (1 to 10, from how it fits you and whether it makes a post), why, and
-// the post it would become; then the items not ranked yet; those not for you (1 to 4) fold away under the list. The same
-// story from several sources is one item, naming the others. The studio reads the news when the page opens and its
-// copy is over an hour old (Refresh reads it again), then Claude ranks what is new, a batch at a time: the page says so,
-// and a ranking that did not finish offers Try again. Draft has Claude write the post the rank saw in the item, its
-// link in the first comment: the item shows the draft at work (Stop), then Open the post. Drawn again, an item keeps
+// the post it would become; then the items not ranked yet. An item stays by its rank, counted from when it came out
+// (hot.KEEP, which the page words: 9 or 10 two weeks, 7 or 8 a week, 5 or 6 three days); past its days, or not for you
+// (1 to 4), it is tidied away in one fold under the lists, still there to search. The same story from several sources is
+// one item, naming the others. The studio reads the news when the page opens and its copy is over an hour old (Refresh
+// reads it again), then Claude ranks what is new, a batch at a time: the page says so, and a ranking that did not finish
+// offers Try again. Draft has Claude write the post the rank saw in the item, its link in the first comment: the item
+// shows the draft at work (Stop), then Open the post. An item's right-click: Draft a post (or Open the post), Open the
+// article, Copy link, and Delete, which takes it away for good (Undo on the note that says so). Drawn again, an item keeps
 // the focus that was in it. Search the news, between the panel and the lists and never drawn again (typing keeps its
 // place): the items with every word in their title, source, area, rank, why or post (search.js), the words marked, the
 // fold open while it holds some; Esc empties it, / comes back to it (palette.js).
-import { $, state, h, icon, api, post, put, plural, announce, whileBusy, drawIfChanged, focusFirst, go, seal, setTop } from "./core.js";
+import { $, state, h, icon, api, post, put, plural, announce, whileBusy, drawIfChanged, focusFirst, go, seal, setTop, toast,
+  copyText } from "./core.js";
 import { drawWorking, problemCard } from "./jobs.js";
-import { art } from "../brand.js";
+import { art, menu } from "../brand.js";
 import { wordsOf, find, marked } from "./search.js";
 
 let box = null;
@@ -18,7 +22,7 @@ let head = null;          // the panel: drawn again with the news
 let lists = null;         // the lists: drawn again with the news and the search
 let data = null;
 let query = "";
-let foldOpen = false;     // Not for you, as the owner left it (while searching, it is open when it holds a match)
+let foldOpen = false;     // Tidied away, as the owner left it (while searching, it is open when it holds a match)
 
 const poll = () => window.dispatchEvent(new Event("studio:poll"));
 
@@ -81,13 +85,22 @@ export function tick() {
   }
 }
 
+// How long each rank stays, in words, from the studio's own rule (hot.KEEP: each [lowest rank, days], best first; the
+// last is not for you, tidied away at once).
+function keepWords(keep) {
+  const days = (n) => (n === 1 ? "a day" : n === 7 ? "a week" : n % 7 ? `${n} days` : `${n / 7} weeks`);
+  const ranks = keep.slice(0, -1).map(([lowest, n], i) => `${lowest} or ${i ? keep[i - 1][0] - 1 : 10} for ${days(n)}`);
+  return `An item stays by its rank, counted from when it came out: ${ranks.join(", ")}. Past that, or ranked 1 to `
+    + `${keep[keep.length - 2][0] - 1}, it is tidied away at the foot of the page. Right-click an item to delete it.`;
+}
+
 function draw() {
   const d = data;
   const words = wordsOf(query);
   const hits = words.length ? d.topics.filter((t) => findTopic(t, words)) : d.topics;
-  const good = hits.filter((t) => t.rank != null && t.verdict !== "drop");
-  const waiting = hits.filter((t) => t.rank == null);
-  const not = hits.filter((t) => t.verdict === "drop");
+  const good = hits.filter((t) => t.rank != null && !t.tidy);
+  const waiting = hits.filter((t) => t.rank == null && !t.tidy);
+  const tidy = hits.filter((t) => t.tidy);
   const again = h("button", { class: "btn small ghost", type: "button", "data-keep": "refresh", disabled: d.reading },
     icon("refresh", 14), h("span", null, d.reading ? "Reading…" : "Refresh"));
   again.addEventListener("click", () => whileBusy(again, async () => {
@@ -99,7 +112,7 @@ function draw() {
     : d.fetched ? `Read ${d.fetched}.` : "";
   setTop(h("p", null, `The last ${d.days} days from the teams behind your tools, the Android and iOS newsletters, the Swift and `
       + "Django forums, engineering blogs, dev.to and Hacker News. Each item is ranked by how it fits you and whether it "
-      + "makes a post; Draft writes the post its rank saw, with the link in the first comment."),
+      + `makes a post; Draft writes the post its rank saw, with the link in the first comment. ${keepWords(d.keep)}`),
     [seal(d.topics.length, d.topics.length === 1 ? "Item" : "Items", { turn: -5 })]);
   put(head,
     h("section", { class: "panel", "aria-labelledby": "hot-title" },
@@ -109,15 +122,16 @@ function draw() {
       ranking(d)),
     d.problems.length ? h("p", { class: "soft hot-problems" }, icon("info", 14),
       `Nothing came from ${d.problems.map((p) => `${p.source} (${p.error})`).join(", ")} this time.`) : null);
-  const fold = not.length ? h("details", { class: "fold hot-fold", id: "hot-not-for-you", open: words.length ? true : foldOpen },
-    h("summary", null, `Not for you: ${plural(not.length, "item", "items")}, ranked 1 to 4`),
-    h("ol", { class: "hot-list" }, not.map((t) => row(t, words)))) : null;
+  const fold = tidy.length ? h("details", { class: "fold hot-fold", id: "hot-tidied", open: words.length ? true : foldOpen },
+    h("summary", null, `Tidied away: ${plural(tidy.length, "item", "items")}, not for you or past their days`),
+    h("ol", { class: "hot-list" }, tidy.map((t) => row(t, words)))) : null;
   if (fold) fold.addEventListener("toggle", () => !wordsOf(query).length && (foldOpen = fold.open));
   put(lists,
     good.length ? list("best", "Best for you", "The highest rank first", good, words) : null,
     waiting.length ? list("waiting", "Not ranked yet", "The hottest, then the newest", waiting, words) : null,
     !d.topics.length ? h("p", { class: "soft hot-none" }, d.reading ? "Reading…" : "Nothing in your niche in this time.")
-      : !hits.length ? h("p", { class: "soft hot-none" }, `Nothing matches “${query.trim()}”.`) : null,
+      : !hits.length ? h("p", { class: "soft hot-none" }, `Nothing matches “${query.trim()}”.`)
+        : !good.length && !waiting.length && !words.length ? h("p", { class: "soft hot-none" }, "Nothing fresh for you just now.") : null,
     fold);
   $("hotFound").textContent = words.length && d.topics.length ? `${hits.length} of ${plural(d.topics.length, "item", "items")}` : "";
 }
@@ -141,12 +155,12 @@ function list(key, title, note, items, words) {
 function row(t, words) {
   let acts;
   if (t.post) {
-    acts = [h("button", { class: "btn small", type: "button", "aria-label": `Open the post from: ${t.title}`, onclick: () => go(`#post-${t.post.id}`) },
-      icon("file", 14), h("span", null, "Open the post")), h("span", { class: `chip ${t.post.kind}` }, t.post.label)];
+    acts = [h("button", { class: "btn small", type: "button", "data-act": "open", "aria-label": `Open the post from: ${t.title}`,
+      onclick: () => go(`#post-${t.post.id}`) }, icon("file", 14), h("span", null, "Open the post")), h("span", { class: `chip ${t.post.kind}` }, t.post.label)];
   } else if (t.job && ["queued", "running"].includes(t.job.status)) {
     acts = h("div", { class: "job-box", "data-job-box": t.job.id });
   } else {
-    const draft = h("button", { class: "btn small", type: "button", "aria-label": `Draft a post from: ${t.title}` },
+    const draft = h("button", { class: "btn small", type: "button", "data-act": "draft", "aria-label": `Draft a post from: ${t.title}` },
       icon("sparkle", 14), h("span", null, "Draft"));
     draft.addEventListener("click", () => whileBusy(draft, async () => {
       const reply = await post(`/api/hot/${t.id}/draft`, {});
@@ -173,4 +187,35 @@ function row(t, words) {
       t.why ? h("p", { class: "hot-why soft" }, marked(t.why, words))
         : t.summary ? h("p", { class: "hot-summary" }, marked(t.summary, words)) : null),
     h("div", { class: "hot-acts" }, acts));
+}
+
+// ---------- an item's right-click ----------
+
+// Its own Draft (Draft a post) or Open the post, run by that button; the article in the browser and its link copied, as
+// the title's link opens it; then Delete, which only this offers (no button: the owner's word, 4 Dec 2026).
+menu($("hotPage"), ".hot-row", (el) => {
+  const t = data && data.topics.find((x) => `hot-${x.id}` === el.id);
+  if (!t) return [];
+  const own = el.querySelector('.hot-acts [data-act="open"], .hot-acts [data-act="draft"]');
+  return [own ? { label: own.dataset.act === "open" ? "Open the post" : "Draft a post", run: () => own.click() } : null,
+    { label: "Open the article", run: () => window.open(t.url, "_blank", "noopener,noreferrer") },
+    { label: "Copy link", run: async () => (await copyText(t.url)) && toast("Link copied") },
+    "-", { label: "Delete", danger: true, run: () => remove(t) }];
+});
+
+// Delete: gone for good, however often the news is read again (hot.delete), with Undo on the note that says so. The focus
+// goes to the item after it (or before it), as the list closes up.
+async function remove(t) {
+  const rows = [...box.querySelectorAll(".hot-row")];
+  const at = rows.findIndex((r) => r.id === `hot-${t.id}`);
+  const next = (rows[at + 1] || rows[at - 1] || {}).id;
+  const reply = await post(`/api/hot/${t.id}/delete`, {});
+  if (reply.error) return announce(reply.error, { urgent: true });
+  await refresh();
+  focusFirst(next ? `#${next} .hot-title` : null, "#hotSearch");
+  toast("Deleted from Hot topics", async () => {
+    const back = await post(`/api/hot/${t.id}/restore`, {});
+    announce(back.error || "It is back in Hot topics.", { urgent: !!back.error });
+    await refresh();
+  }, "Undo");
 }

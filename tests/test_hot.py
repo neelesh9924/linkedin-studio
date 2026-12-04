@@ -532,3 +532,82 @@ def test_a_ranking_left_half_done_goes_on_at_the_pages_first_look_after_a_restar
         assert len(hot.ranks(db)) == 4 and reads == []          # ranked to the last, with no read: the kept one is fresh
         client.get("/api/hot")
         assert len(db.all("SELECT id FROM jobs WHERE kind='hot_rank'")) == 2   # once a start: nothing more to rank
+
+
+# ---- tidied away by its rank's days, and deleted -------------------------------------------------------------------------
+def aged(title: str, days: float, points=None) -> dict:
+    """A made-up item published `days` ago, by the clock the page is asked by."""
+    at = datetime.now(timezone.utc) - timedelta(days=days)
+    return {**hot._item("Hacker News", "Postgres", title, f"https://example.com/{title.split()[0].lower()}", at, ""),
+            "points": points}
+
+
+@pytest.mark.parametrize("rank,days,tidied", [
+    (10, 13.9, False), (9, 14.1, True), (8, 6.9, False), (7, 7.1, True), (6, 2.9, False), (5, 3.1, True),
+    (4, 0.1, True), (1, 0.1, True),                                    # not for you: tidied away at once
+    (None, 13.9, False), (None, 14.1, True)])                          # not ranked yet: it waits for its rank, DAYS at most
+def test_an_item_keeps_its_days_by_its_rank_counted_from_when_it_was_published(rank, days, tidied):
+    item = hot._item("Hacker News", "Postgres", "Postgres 19 is late", "https://example.com/pg", NOW - timedelta(days=days), "")
+    assert hot.tidied(item, rank, NOW) is tidied
+    assert [hot.keeps(r) for r in (10, 9, 8, 7, 6, 5, 4, 1, None)] == [14, 14, 7, 7, 3, 3, 1, 1, hot.DAYS]
+
+
+def test_the_page_says_which_items_are_tidied_away_and_for_how_long_each_rank_stays(web, monkeypatch):
+    client, app = web
+    stand_in(monkeypatch, topics=[aged("Fresh nine", 10), aged("Stale six", 4), aged("Low three", 0.2), aged("Waiting one", 2)])
+    client.get("/api/hot")
+    app.state.hot.wait()
+    db = app.state.db
+    for item, value in zip(hot.kept(db)["topics"][:3], (9, 6, 3)):
+        db.run("INSERT INTO hot_ranks (id, rank, ranked_at) VALUES (?,?,?)", (item["id"], value, utcnow()))
+    shown = client.get("/api/hot").json()
+    assert [(t["title"], t["tidy"]) for t in shown["topics"]] == [
+        ("Fresh nine", False), ("Stale six", True), ("Low three", True), ("Waiting one", False)]
+    assert shown["keep"] == [[9, 14], [7, 7], [5, 3], [1, 1]]          # the page words the rule from these
+
+
+def test_delete_takes_an_item_out_of_hot_topics_for_good_and_undo_puts_it_back(web):
+    client, app = web
+    client.get("/api/hot")
+    app.state.hot.wait()
+    db, reader = app.state.db, app.state.hot
+    pg, kotlin = hot.kept(db)["topics"]
+    titles = lambda: [t["title"] for t in client.get("/api/hot").json()["topics"]]   # noqa: E731
+    assert client.post("/api/hot/nothing-here/delete", json={}).status_code == 404
+    assert client.post(f"/api/hot/{pg['id']}/delete", json={}).json() == {"ok": True}
+    assert titles() == ["Kotlin notes"]
+    assert client.post(f"/api/hot/{pg['id']}/draft", json={}).status_code == 404      # gone: nothing to draft from
+    assert pg["id"] not in [t["id"] for t in hot.unranked(db)]                          # nor to rank
+    reader._last -= hot.REFRESH_GAP
+    assert reader.kick(force=True)                                                      # read again: still in the news
+    reader.wait()
+    assert titles() == ["Kotlin notes"] and pg["id"] in hot.deleted(db)
+    assert client.post(f"/api/hot/{pg['id']}/restore", json={}).json() == {"ok": True}   # Undo
+    assert titles() == ["Postgres 19 is late", "Kotlin notes"]
+    assert client.post("/api/hot/nothing-here/restore", json={}).status_code == 404
+
+
+def test_a_deleted_story_takes_its_repeats_with_it(web):
+    client, app = web
+    client.get("/api/hot")
+    app.state.hot.wait()
+    db = app.state.db
+    pg, kotlin = hot.kept(db)["topics"]
+    db.run("INSERT INTO hot_ranks (id, rank, same_as, ranked_at) VALUES (?,?,?,?)", (pg["id"], 6, kotlin["id"], utcnow()))
+    client.post(f"/api/hot/{kotlin['id']}/delete", json={})
+    assert client.get("/api/hot").json()["topics"] == []               # the same story from Hacker News goes with it
+
+
+def test_a_read_forgets_a_deletion_only_once_its_item_can_no_longer_come_back(tmp_path, monkeypatch):
+    db = DB(tmp_path / "gone.db")
+    still, quiet, old = (news_item(title, f"https://example.com/{title[0]}") for title in ("A story", "B story", "C story"))
+    keep_read(db, [still, quiet, old])
+    for item in (still, quiet, old):
+        assert hot.delete(db, item["id"])
+    long_ago = (datetime.now(timezone.utc) - timedelta(days=hot.DAYS + 1)).isoformat(timespec="seconds")
+    db.run("UPDATE hot_deleted SET at=? WHERE id IN (?,?)", (long_ago, still["id"], old["id"]))
+    stand_in(monkeypatch, topics=[still])            # B's source gave nothing this time; C is older than the news goes back
+    reader = hot.Reader(db)
+    assert reader.kick(force=True)
+    reader.wait()
+    assert hot.deleted(db) == {still["id"], quiet["id"]}

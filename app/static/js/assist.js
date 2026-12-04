@@ -14,10 +14,11 @@
 // - When ChatGPT and Gemini have each drawn a picture (the owner's word, 3 Dec 2026), the two show side by side under the
 //   steps, to pick one: the run waits for the pick, and ChatGPT's is used when none comes in time.
 import { $, state, h, icon, api, post, put, plural, clockOf, announce, whileBusy, suggestion, drawIfChanged, onPoll, focusFirst,
-  copyButton, recall, keep } from "./core.js";
+  copyButton, recall, keep, ownButtons } from "./core.js";
 import { markdown } from "./md.js";
 import { addToPost } from "./editor.js";
 import { attacher, chip } from "../attach.js";
+import { menu } from "../brand.js";
 
 const SPEAK_EVERY = 10000;   // ms between steps said aloud
 const QUIET = 20;            // s with nothing new: "Still on this step"
@@ -609,6 +610,10 @@ export function init() {
     blocked: () => state.offline || sending,
     announce: (words, options) => announce(words, options),
     onError: (words) => refuse(words) });
+  // Right-clicks (brand.js menu), each a thing's own buttons: a file waiting to go, its ×; one of Claude's replies, Copy;
+  // a picture in the chat, Add to the post (or Use this carousel).
+  menu($("askFiles"), ".att-chip", (file) => ownButtons(file, ".att-remove"));
+  menu($("thread"), ".msg-picture, .msg.claude, .msg.user", (m) => ownButtons(m, m.matches(".msg.claude") ? ".msg-who button" : "button"));
   $("assistMark").append(icon("sparkle", 18));
   $("hideAssist").append(icon("panel", 15));
   $("sendBtn").append(icon("send", 15));

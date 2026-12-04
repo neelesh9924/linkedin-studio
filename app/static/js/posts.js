@@ -7,10 +7,13 @@
 // page says how many; the sidebar counts nothing. The search at the
 // top looks in every post, whatever the tab (search.js); / comes to it from anywhere (palette.js), Esc empties it, ↓ goes
 // to the first post and Enter opens it. A post opened from here has Back to its tab above it, and Alt+↑/↓ step through
-// that tab (stepPost). A post that did not go out is named across the top of every page until it is dealt with.
-import { art } from "../brand.js";
+// that tab (stepPost). A post that did not go out is named across the top of every page until it is dealt with. A row's
+// right-click: Open, and its gear's New draft from this and Move to Trash… (post.js: the same code and dialog), the last
+// left out for a post at Publora or being sent, which can't go to the Trash.
+import { art, menu } from "../brand.js";
 import { $, state, h, icon, seal, setTop, put, go, banner, drawIfChanged, focusFirst, announce, plural, currentPost } from "./core.js";
 import { wordsOf, findPost, lineOf, marked, ensure, shownAlready } from "./search.js";
+import { copyPost, askTrash } from "./post.js";
 
 // The tabs, one definition for the sidebar, this page, Back, Alt+↑/↓ and Ctrl+K. Every status is in exactly one.
 export const TABS = [
@@ -220,6 +223,12 @@ function row(r, words) {
   h("span", { class: `post-where ${r.kind || ""}`.trim() }, h("i", { class: `dot ${r.kind}`, "aria-hidden": "true" }), h("span", null, marked(r.text, words))),
   r.found ? h("span", { class: "post-found" }, marked(r.found, words)) : null));
 }
+
+menu($("postsPage"), ".post-row", (row) => {
+  const p = state.posts.find((x) => x.id === Number(row.dataset.post));
+  return p ? [{ label: "Open", run: () => row.click() }, { label: "New draft from this", run: () => copyPost(p) }, "-",
+    ["scheduling", "scheduled"].includes(p.status) ? null : { label: "Move to Trash…", danger: true, run: () => askTrash(p.id) }] : [];
+});
 
 // Nothing to list, in words: none match the search; no posts at all (where to start); or none in this tab.
 function empty(tab, words) {

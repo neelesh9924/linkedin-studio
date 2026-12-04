@@ -218,16 +218,20 @@ SCREENS = [
                 "Claude ranks each new item 1 to 10: how good a post it makes for you, from how it fits you (your "
                 "voice profile; never your Story Bank) and whether there is something to teach in it. Each item shows "
                 "its rank, why, and the post it would become.",
-                "Best for you comes first; items not ranked yet follow; those ranked 1 to 4 fold away under Not for "
-                "you. The same story from several sources is one item, naming the others.",
+                "Best for you comes first; items not ranked yet follow. An item stays by its rank, counted from when "
+                "it came out: 9 or 10 for {hot_top} days, 7 or 8 for {hot_good}, 5 or 6 for {hot_maybe}. Past that, or "
+                "ranked 1 to 4, it is tidied away in one fold at the foot of the page. The same story from several "
+                "sources is one item, naming the others.",
+                "Right-click an item for Draft a post, Open the article, Copy link and Delete: deleted, it is gone for "
+                "good, however often the news is read again, with Undo on the note that says so.",
                 "The studio reads the news under its own name when the page opens and its copy is over an hour old; "
                 "Refresh reads it again. Then Claude ranks what is new, a batch at a time, so a Draft you press goes "
                 "next. A source that gives nothing is named under the heading.",
                 "Draft has Claude write the post its rank saw, from the article as the studio read it. The link goes "
                 "in the first comment, and the news sits beside the post as From Hot topics. The item then shows the "
                 "draft at work, then Open the post. A title opens the article in your browser.",
-                "Search the news keeps the items with every word you type somewhere in them, the words marked; Not "
-                "for you opens while it holds one."]},
+                "Search the news keeps the items with every word you type somewhere in them, the words marked; the "
+                "tidied-away fold opens while it holds one."]},
     {"key": "bank", "title": "Story Bank & Voice", "href": "#~bank", "icon": "book",
      "purpose": "What the skills know about you, and the interviews that fill it.",
      "points": ["Read-only, so the format stays what the skills expect.",

@@ -1,11 +1,14 @@
 // Schedule: Coming up first (what goes out when: the posts at Publora, then the posting queue in line order with Move
 // up, Move down, First, Post now… and Take out, and the posting times still free; Check Publora), getting set up until
 // every step is done, then this month (posts used against the limit, the next post, Claude's status). Drawn again, a row
-// of Coming up keeps the focus on the same button of the same post.
-import { state, h, icon, api, post, put, announce, whileBusy, drawIfChanged, focusFirst, go, seal, setTop } from "./core.js";
+// of Coming up keeps the focus on the same button of the same post. A row's right-click: Open, then its own buttons.
+import { $, state, h, icon, api, post, put, announce, whileBusy, drawIfChanged, focusFirst, go, seal, setTop, ownButtons } from "./core.js";
 import { drawWorking } from "./jobs.js";
-import { art, count } from "../brand.js";
+import { art, count, menu } from "../brand.js";
 import { confirmNow } from "./post.js";
+
+menu($("schedulePage"), ".coming-row:not(.free)", (row) => [{ label: "Open", run: () => row.querySelector(".coming-what").click() },
+  ...ownButtons(row, ".coming-tools button")]);
 
 let box = null;
 let data = null;

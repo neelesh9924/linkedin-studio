@@ -1,10 +1,13 @@
 // The Trash, as in the owner's other studios: the posts moved there with Move to Trash…, newest first. Put back returns
 // one as it was (its state, versions, chat and pictures); Delete forever… and Empty trash ask first and name what goes.
 // Each button says whose it is ("Put back, <title>"). After each, the line that says what happened has the focus and is
-// said; drawn again after a poll, the focus stays where it was (the same button of the same post, or that line).
-import { state, h, icon, api, post, put, plural, announce, whileBusy, focusFirst, showDialog, closeDialog, closeButton,
-  drawIfChanged, setTop } from "./core.js";
-import { art } from "../brand.js";
+// said; drawn again after a poll, the focus stays where it was (the same button of the same post, or that line). A row's
+// right-click lists its two buttons, Delete forever… last.
+import { $, state, h, icon, api, post, put, plural, announce, whileBusy, focusFirst, showDialog, closeDialog, closeButton,
+  drawIfChanged, setTop, ownButtons } from "./core.js";
+import { art, menu } from "../brand.js";
+
+menu($("trashPage"), ".trash-row", (row) => ownButtons(row, "button"));
 
 const SHOWN_NAMES = 8;   // a confirmation names this many, then "and N more"
 const WAS = { draft: "it was a draft", approved: "it was approved", failed: "its sending had failed", cancelled: "it was cancelled on Publora" };

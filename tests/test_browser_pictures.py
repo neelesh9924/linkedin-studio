@@ -119,11 +119,11 @@ def test_both_pictures_side_by_side_to_pick_one_and_the_gemini_card(studio):
     assert pick.locator("[data-use]").all_inner_texts() == ["Use ChatGPT’s", "Use Gemini’s"]
     assert pick.locator("h3").inner_text() == "Pick a picture"
     words = pick.locator(".pick-words").inner_text()
-    assert words.startswith("ChatGPT and Gemini each drew one of “A calm desk at night") and "if you don’t pick." in words, words
+    assert words.startswith("ChatGPT and Gemini each drew one of “A calm desk at night") and words.endswith("Claude waits for your pick."), words
     assert [a.split(":")[0] for a in pick.locator("img").evaluate_all("(imgs) => imgs.map((i) => i.alt)")] == ["ChatGPT’s picture", "Gemini’s picture"]
     page.wait_for_timeout(2500)
     said = page.evaluate("() => window.saidAloud.filter((s) => /each drew a picture: pick one in the chat/.test(s)).length")
-    assert said == 1, "said aloud once"
+    assert said == 1, ("said aloud once", said, page.evaluate("() => window.saidAloud"))
 
     for width, height in ((1440, 900), (393, 852)):
         page.set_viewport_size({"width": width, "height": height})

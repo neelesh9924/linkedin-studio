@@ -144,6 +144,10 @@ CREATE TABLE IF NOT EXISTS hot_ranks (
     same_as TEXT,                  -- the item it repeats (the same story from another source), if any
     ranked_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hot_deleted (
+    id TEXT PRIMARY KEY,           -- a Hot topics item the owner deleted (hot.delete): never shown again
+    at TEXT NOT NULL               -- UTC ISO; forgotten once the item can't be read again (hot.Reader)
+);
 CREATE TABLE IF NOT EXISTS spent (
     id INTEGER PRIMARY KEY,
     post_id INTEGER NOT NULL,      -- a published post, deleted forever from the Trash (api_trash.py)

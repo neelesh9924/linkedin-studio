@@ -165,24 +165,41 @@ export function suggestion(text, use) {
   return h("button", { class: "suggest", type: "button", onclick: use }, text);
 }
 
+// Copies text: whether it could (when not, it says what to do instead).
+export async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    announce("Could not copy. Select the text and press Ctrl+C.", { urgent: true });
+    return false;
+  }
+}
+
 // A copy button: what it copies, said and shown for a moment.
 export function copyButton(text, label = "Copy", small = true) {
   const button = h("button", { class: `btn${small ? " small" : ""}`, type: "button" }, icon("copy", 14), h("span", null, label));
   button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(typeof text === "function" ? text() : text);
-      button.classList.add("copied");
-      button.lastChild.textContent = "Copied";
-      announce("Copied");
-      setTimeout(() => {
-        button.classList.remove("copied");
-        button.lastChild.textContent = label;
-      }, 1400);
-    } catch {
-      announce("Could not copy. Select the text and press Ctrl+C.", { urgent: true });
-    }
+    if (!(await copyText(typeof text === "function" ? text() : text))) return;
+    button.classList.add("copied");
+    button.lastChild.textContent = "Copied";
+    announce("Copied");
+    setTimeout(() => {
+      button.classList.remove("copied");
+      button.lastChild.textContent = label;
+    }, 1400);
   });
   return button;
+}
+
+// A thing's right-click options (brand.js menu) from its own buttons: each one shown, in its words (its title or the
+// name before a colon when it is an icon), run by its own click, so the list and the buttons are one action each; in the
+// order the thing shows them, a danger one (Delete…) last after a line.
+export function ownButtons(el, selector) {
+  const shown = [...el.querySelectorAll(selector)].filter((b) => b.getClientRects().length);
+  const all = shown.map((b) => ({ label: b.textContent.trim() || b.title || (b.getAttribute("aria-label") || "").split(":")[0],
+    run: () => b.click(), danger: b.classList.contains("danger"), disabled: b.disabled || b.getAttribute("aria-disabled") === "true" }));
+  return [...all.filter((o) => !o.danger), "-", ...all.filter((o) => o.danger)];
 }
 
 // ---------- the dialog ----------
@@ -360,12 +377,13 @@ function wordsOf(el) {
 
 // A short note at the foot of the main column, beside the sidebar and never over Ask Claude's box, with a link to where
 // its news is: said aloud as well, politely. Its time stops while the pointer or the focus is on it. When it goes with
-// the focus in it, the focus goes back to where it came from.
+// the focus in it, the focus goes back to where it came from. `href` may be what to do instead (Undo): a button then.
 export function toast(text, href = "", label = "Open") {
   const box = $("toasts");
   const close = h("button", { class: "btn small square", type: "button", "aria-label": "Dismiss" }, icon("x", 14));
-  const el = h("div", { class: "toast" }, h("span", null, text),
-    href ? h("a", { href, onclick: () => remove() }, label) : null, close);
+  const act = typeof href === "function" ? h("button", { class: "btn small act", type: "button", onclick: () => { remove(); href(); } }, label)
+    : href ? h("a", { href, onclick: () => remove() }, label) : null;
+  const el = h("div", { class: "toast" }, h("span", null, text), act, close);
   let left = href ? 12000 : 6000;
   let since = 0;
   let timer = 0;

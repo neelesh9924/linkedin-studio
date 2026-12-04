@@ -15,6 +15,12 @@ fits them (their voice profile) and whether it makes a post (RUBRIC), with why, 
 and the item it repeats, if any. A Draft gives Claude the item, its angle and its text as untrusted data
 (skills._news): the source's own text when it carries enough (ENOUGH words), else the article page as text, else the
 item's summary.
+
+So the page never piles up, an item stays on its lists by its rank, counted from when it was published (KEEP): 9 or 10
+for two weeks, 7 or 8 a week, 5 or 6 three days; one not ranked yet until it is. Past its days, or not for you (ranked 1
+to 4), it is tidied away (tidied) into one fold under the lists, where it can still be found. Only the owner deletes one
+(delete, from its right-click; restore is the Undo): it is kept in table `hot_deleted` and never shown, ranked or drafted
+from again, however often the news is read.
 """
 from __future__ import annotations
 
@@ -38,9 +44,17 @@ from html.parser import HTMLParser
 from typing import Callable
 
 from .db import DB, dumps, loads, utcnow
+from .rank import verdict_of
 
 USER_AGENT = "LinkedInStudio/1.0 (a personal news reader; +https://github.com/neelesh9924/linkedin-studio)"
 DAYS = 14             # how far back the news goes
+# How long an item stays on the page's lists by its rank, in days from when it was published (the owner, 4 Dec 2026:
+# "it keep accumulating, need a smart cleanup way"); then it is tidied away under them (tidied), never deleted.
+KEEP_TOP = 14         # rank 9-10: worth a post for as long as the news goes back
+KEEP_GOOD = 7         # rank 7-8: worth a post while it is this week's news
+KEEP_MAYBE = 3        # rank 5-6: a post only with the right angle, so only while it is fresh
+KEEP_NOT = 1          # rank 1-4: not for you, so tidied away at once (a day, for the rule to be whole)
+KEEP = ((9, KEEP_TOP), (7, KEEP_GOOD), (5, KEEP_MAYBE), (1, KEEP_NOT))   # (lowest rank, days), best first
 HN_POINTS = 100       # a Hacker News story is hot from this many points
 FRESH = 3600          # seconds a read stays fresh: the page reads again after that, or on Refresh
 REFRESH_GAP = 60      # seconds between two reads, however often Refresh is pressed
@@ -602,8 +616,8 @@ def _on_its_way(db: DB, but: int | None) -> list:
 
 def unranked(db: DB, but: int | None = None) -> list[dict]:
     """The kept items with no rank and none on its way, in the order they are ranked: Hacker News's first, by points,
-    then the newest (read_all keeps them so)."""
-    done = {r["id"] for r in db.all("SELECT id FROM hot_ranks")}
+    then the newest (read_all keeps them so). A deleted item is never ranked."""
+    done = {r["id"] for r in db.all("SELECT id FROM hot_ranks")} | deleted(db)
     busy: set[str] = set()
     for r in _on_its_way(db, but):
         busy.update((loads(r["params"], {}) or {}).get("ids") or [])
@@ -656,6 +670,43 @@ def _line(value) -> str:
     return " ".join(str(value or "").split())[:MOST_WHY]
 
 
+# ---- tidied away, and deleted ---------------------------------------------------------------------------------------------
+def keeps(rank: int | None) -> int:
+    """The days an item stays on the page's lists, by its rank (KEEP); one not ranked yet waits DAYS for its rank."""
+    return DAYS if rank is None else next(days for lowest, days in KEEP if rank >= lowest)
+
+
+def tidied(item: dict, rank: int | None, now: datetime) -> bool:
+    """Tidied away under the page's lists, still there to search and delete: not for you (ranked 1 to 4), or past the
+    days its rank keeps it, counted from when it was published."""
+    if rank is not None and verdict_of(rank) == "drop":
+        return True
+    at = _when(str(item.get("published") or ""))
+    return at is not None and now - at > timedelta(days=keeps(rank))
+
+
+def deleted(db: DB) -> set[str]:
+    """The items the owner deleted (table `hot_deleted`): never on the page, ranked or drafted from, however often the
+    news is read again."""
+    return {r["id"] for r in db.all("SELECT id FROM hot_deleted")}
+
+
+def delete(db: DB, topic_id: str) -> bool:
+    """Deletes a kept item for good (restore puts it back). Whether it was one."""
+    if topic(db, topic_id) is None:
+        return False
+    db.run("INSERT INTO hot_deleted (id, at) VALUES (?,?) ON CONFLICT(id) DO NOTHING", (topic_id, utcnow()))
+    return True
+
+
+def restore(db: DB, topic_id: str) -> bool:
+    """A deleted item back on the page (the toast's Undo). Whether it is one still kept."""
+    if topic(db, topic_id) is None:
+        return False
+    db.run("DELETE FROM hot_deleted WHERE id=?", (topic_id,))
+    return True
+
+
 class Reader:
     """Reads the news in the background and keeps it: one read at a time, at most one each REFRESH_GAP. The read
     itself is the module's read_all, looked up when it runs (the demo and the tests stand in for it). `on_read` runs
@@ -699,7 +750,12 @@ class Reader:
         self.db.run("INSERT INTO hot (id, fetched_at, topics, problems) VALUES (1,?,?,?) ON CONFLICT(id) DO UPDATE SET "
                     "fetched_at=excluded.fetched_at, topics=excluded.topics, problems=excluded.problems",
                     (utcnow(), dumps(topics), dumps(got.get("problems") or [])))
-        self.db.run("DELETE FROM hot_ranks WHERE id NOT IN (SELECT value FROM json_each(?))", (dumps([t["id"] for t in topics]),))
+        ids = dumps([t["id"] for t in topics])
+        self.db.run("DELETE FROM hot_ranks WHERE id NOT IN (SELECT value FROM json_each(?))", (ids,))
+        # A deletion is forgotten once its item can't be read again: not in this read, and deleted longer ago than the news
+        # goes back (an item missing only because its source gave nothing this time stays deleted).
+        long_ago = (datetime.now(timezone.utc) - timedelta(days=DAYS)).isoformat(timespec="seconds")
+        self.db.run("DELETE FROM hot_deleted WHERE id NOT IN (SELECT value FROM json_each(?)) AND at < ?", (ids, long_ago))
         if self.on_read is not None:
             try:
                 self.on_read()

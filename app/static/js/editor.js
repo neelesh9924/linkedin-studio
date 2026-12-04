@@ -7,8 +7,9 @@
 // notes. The text is read as a paragraph, and drawn again only when it changes, so the focus stays put.
 // Above it and beside the first comment: your name, headline and photo from Settings › You in the preview, or You.
 import { $, state, h, icon, api, post, put, plural, number, announce, whileBusy, focusFirst, drawIfChanged, forget, copyButton,
-  showDialog, closeDialog, closeButton,
+  showDialog, closeDialog, closeButton, ownButtons,
   recall, keep } from "./core.js";
+import { menu } from "../brand.js";
 import { drawWorking, problemCard } from "./jobs.js";
 import { auditView } from "./audit.js";
 import { wordDiff } from "./wdiff.js";
@@ -1009,6 +1010,23 @@ export function renderPost(data, onChange) {
 export function noticeBox() {
   return parts.notice;
 }
+
+// The buttons above the post, for its right-click (post.js): those shown, in their order and words, each run by its own
+// click; Revise's three in its place (shut while Revise is), and the picture's Remove from post. Style is a panel of
+// sliders, not an action: it stays on its button.
+export function stageActions() {
+  if (!parts.bar || !ed.data) return [];
+  const own = (b) => ({ label: b.textContent.trim(), run: () => b.click(), disabled: b.getAttribute("aria-disabled") === "true" });
+  const shut = reviseButton().getAttribute("aria-disabled") === "true";
+  const off = parts.picture.querySelector(".off");
+  return [...[parts.edit, parts.copy, parts.copyComment, parts.audit].filter((b) => !b.hidden).map(own),
+    ...(parts.revise.hidden ? [] : [...parts.revise.querySelectorAll(".menu-item")].map((b) => ({ ...own(b), label: b.firstChild.textContent, disabled: shut }))),
+    ...(parts.carousel.hidden ? [] : [own(parts.carousel)]),
+    ...(off && !parts.picture.hidden ? [own(off)] : [])];
+}
+
+// A picture's or carousel's right-click, beside the post: its own buttons (ownButtons), Delete… last.
+menu($("postPage"), ".thumb", (tile) => ownButtons(tile, ".thumb-acts button"));
 
 export const editorState = ed;
 

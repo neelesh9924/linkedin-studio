@@ -1,5 +1,5 @@
 """The API of the pages beside the posts: Schedule (Coming up from the posting queue, posting.py, and this month),
-Hot topics (the news in the owner's niche, hot.py, each with Draft), Story Bank & Voice (with its two
+Hot topics (the news in the owner's niche, hot.py, each with Draft, and Delete from its right-click), Story Bank & Voice (with its two
 chats, and Ask me about this, ask_about.py), Tools (with each tool's
 earlier results, and Start a post from this), Settings (with ChatGPT, the health checks, You in the preview and the
 posting times), the setup screen and the Guide."""
@@ -197,18 +197,21 @@ def register(app: FastAPI, s: Studio) -> None:
     @app.get("/api/hot")
     def hot_topics():
         """The items as the page lists them: ranked ones best first (ties: the hotter, then the newer), then those not
-        ranked yet; an item that repeats another (same_as) folds into it, which names its source under `also`."""
+        ranked yet; an item that repeats another (same_as) folds into it, which names its source under `also`. Each says
+        whether it is tidied away (hot.tidied: not for you, or past the days its rank keeps it); a deleted one is left
+        out, and its repeats with it."""
         reader.kick()       # never read, or over an hour ago: read again in the background, and the page's poll sees it
         if not resumed["done"]:
             resumed["done"] = True
             hot.rank_next(jobs, db)
         got = hot.kept(db) or {"fetched_at": "", "topics": [], "problems": []}
-        latest, ranked = news_jobs(), hot.ranks(db)
+        latest, ranked, gone, now = news_jobs(), hot.ranks(db), hot.deleted(db), datetime.now(timezone.utc)
         topics = []
         for t in got["topics"]:
             job, r = latest.get(t.get("id")), ranked.get(t.get("id")) or {}
             post = drafted(job)
             topics.append({**{k: t.get(k) for k in hot.NEWS_FIELDS}, "area": hot.area_of(t), "when": s.ago(t.get("published")),
+                           "tidy": hot.tidied(t, r.get("rank"), now),
                            "rank": r.get("rank"), "verdict": rank.verdict_of(r["rank"]) if r else None,
                            "label": hot.RANK_WORDS[rank.verdict_of(r["rank"])] if r else "", "why": r.get("why", ""),
                            "angle": r.get("angle", ""), "same_as": r.get("same_as"), "also": [],
@@ -221,11 +224,11 @@ def register(app: FastAPI, s: Studio) -> None:
                 kept_one["also"].append(t["source"])
             else:
                 t["same_as"] = None            # a repeat of a repeat, or of an item gone: it stands on its own
-        shown = [t for t in topics if not t["same_as"]]
+        shown = [t for t in topics if not t["same_as"] and t["id"] not in gone]
         shown.sort(key=lambda t: (t["rank"] is None, -(t["rank"] or 0), -heat(t), _neg_time(t["published"])))
         run = db.one("SELECT * FROM jobs WHERE kind='hot_rank' ORDER BY id DESC LIMIT 1")
         return {"reading": reader.reading, "fetched": s.ago(got["fetched_at"]) if got["fetched_at"] else "",
-                "topics": shown, "problems": got["problems"], "days": hot.DAYS, "points": hot.HN_POINTS,
+                "topics": shown, "problems": got["problems"], "days": hot.DAYS, "keep": hot.KEEP, "points": hot.HN_POINTS,
                 "unranked": sum(1 for t in shown if t["rank"] is None),
                 "ranking": s.job_public(run) if run is not None and visible(run) else None,
                 "sources": [source.name for source in hot.SOURCES] + [hot.HN_SOURCE, hot.DEVTO_SOURCE]}
@@ -236,10 +239,24 @@ def register(app: FastAPI, s: Studio) -> None:
             return {"ok": True, "reading": True}
         return fail("The news was read a moment ago. Refresh again in a minute.", 429)
 
+    @app.post("/api/hot/{topic_id}/delete")
+    def hot_delete(topic_id: str, _data: dict = Body(default={})):
+        """Delete, from an item's right-click: gone for good, never back on a later read (hot.delete)."""
+        if not hot.delete(db, topic_id):
+            return fail("That item is no longer in Hot topics.", 404)
+        return {"ok": True}
+
+    @app.post("/api/hot/{topic_id}/restore")
+    def hot_restore(topic_id: str, _data: dict = Body(default={})):
+        """Undo, on the toast that says it was deleted."""
+        if not hot.restore(db, topic_id):
+            return fail("That item is no longer in Hot topics.", 404)
+        return {"ok": True}
+
     @app.post("/api/hot/{topic_id}/draft")
     def hot_draft(topic_id: str):
         item = hot.topic(db, topic_id)
-        if item is None:
+        if item is None or topic_id in hot.deleted(db):
             return fail("That item is no longer in Hot topics. Refresh, then pick it again.", 404)
         job = news_jobs().get(topic_id)
         if job is not None and job["status"] in ACTIVE:
@@ -729,7 +746,8 @@ def register(app: FastAPI, s: Studio) -> None:
                    "min_lead": int(MIN_LEAD.total_seconds() // 60), "max_days": pub.max_ahead.days,
                    "target_min": f"{TARGET['min']:,}", "target_max": f"{TARGET['max']:,}", "fold": TARGET["fold"],
                    "timeout": cfg.timeout_seconds, "tz": s.tz_label, "per_request": jobs.images_per_request,
-                   "max_pictures": images.MAX_PICTURES, "hot_days": hot.DAYS, "hot_points": hot.HN_POINTS}
+                   "max_pictures": images.MAX_PICTURES, "hot_days": hot.DAYS, "hot_points": hot.HN_POINTS,
+                   "hot_top": hot.KEEP_TOP, "hot_good": hot.KEEP_GOOD, "hot_maybe": hot.KEEP_MAYBE}
         screens = guide.fill(guide.SCREENS, numbers)
         shots = guide.shots(GUIDE_SHOTS)
         for screen in screens:
